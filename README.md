@@ -47,7 +47,7 @@
 
 **Per-project personalization** · Grade-gated · Self-evolving · Multi-IDE
 
-Design notes and field reports live on [EdgeLog][edgelog], the maintainer's embedded and edge engineering blog. Start with [how long harness engineering has][lifespan].
+Design notes and field reports live on [EdgeLog][edgelog], the maintainer's embedded and edge engineering blog. Start with [how long harness engineering has][lifespan], then [how many AI code reviews is enough][reviews] (the measurement behind the review step) and [Side vs Production][presets] (the two presets on real repos).
 
 <!-- Reference-style on purpose. Inline links put the URL next to a closing
      paren, and crawlers that read this file raw (not the rendered page) grab
@@ -57,6 +57,8 @@ Design notes and field reports live on [EdgeLog][edgelog], the maintainer's embe
 
 [edgelog]: https://edgelog.dev/
 [lifespan]: https://edgelog.dev/blog/harness-engineering-lifespan/
+[reviews]: https://edgelog.dev/blog/how-many-ai-code-reviews/
+[presets]: https://edgelog.dev/blog/project-shaped-agent-harness/
 
 [Why](#why-harness-maker) ·
 [How it fits](#how-it-fits-your-project) ·
