@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-11-30
+
+Tests that read like the project's own. `/hm:execute` names tests for the behaviour they check
+(no AC ids), adds cases to an existing parametrized test instead of writing a parallel one, and
+golden rows print as ordinary pytest parameters; `/hm:spec` keeps golden tables to one function's
+arguments and return value.
+
 ### Changed
 
 - `/hm:execute` puts any AC's cases (raising cases too, not only golden rows) into a test that

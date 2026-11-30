@@ -15,7 +15,7 @@
 >
 > *Automate the work. Elevate the engineer.*
 
-> **Version**: 0.67.0
+> **Version**: 0.68.0
 >
 > Current release contract (validated from source):
 >
