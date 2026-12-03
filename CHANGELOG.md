@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-03
+
 ### Removed
 
 - **Eight feature groups retired** (SPEC-hm-diet; each chosen by the DRI on a card). The workflow
