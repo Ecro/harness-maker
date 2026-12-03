@@ -331,7 +331,6 @@ def test_every_flag_the_template_passes_is_one_the_cli_accepts(
         "--stage": "wrapup",
         "--worktree": str(wt),
         "--receipt-file": str(receipt),
-        "--vault": str(base / "vault"),
     }
     unknown = [f for f in flags if f not in values]
     assert not unknown, (

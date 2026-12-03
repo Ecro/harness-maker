@@ -1,5 +1,5 @@
 {#- Codex hooks schema: PascalCase event keys (same as Claude Code) + PermissionRequest
-    (Codex-exclusive, ADR-006) + no Stop or PreCompact hook (the session-snapshot hook was
+    (Codex-exclusive, ADR-006; unused since SPEC-hm-diet retired permission_gate) + no Stop or PreCompact hook (the session-snapshot hook was
     retired by SPEC-opus55-stale-cuts) + worktree_gate omitted (kernel sandbox handles isolation, ADR-005).
     apply_patch is Codex's file-edit tool; use in matchers alongside Write|Edit.
     Codex's parser is strict: the only accepted top-level keys are `description`
@@ -9,27 +9,16 @@
 -#}
 {
   "hooks": {
+{%- if strictness_of(config) == "block" %}
     "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {"type": "command", "command": "uv run --no-project --with \"{{ harness_maker_src_path }}\" python -m harness_maker.gates.permission_gate"}
-        ]
-      }{% if strictness_of(config) == "block" %},
       {
         "matcher": "apply_patch",
         "hooks": [
           {"type": "command", "command": "uv run --no-project --with \"{{ harness_maker_src_path }}\" python -m harness_maker.gates.spec_gate"}
         ]
-      }{% endif %}
-    ],
-    "PermissionRequest": [
-      {
-        "hooks": [
-          {"type": "command", "command": "uv run --no-project --with \"{{ harness_maker_src_path }}\" python -m harness_maker.gates.permission_gate"}
-        ]
       }
     ],
+{%- endif %}
     "SessionStart": [
       {
         "hooks": [

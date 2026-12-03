@@ -77,11 +77,10 @@ def test_codex_hooks_json_passes_parser(rendered_harness_all_targets: Path) -> N
     path = rendered_harness_all_targets / ".codex" / "hooks.json"
     assert path.is_file(), f"renderer did not produce {path}"
     parsed = parse_codex_hooks_json(path.read_text(encoding="utf-8"))
-    # Codex template wires PermissionRequest — pin its presence.
-    assert "PermissionRequest" in parsed["hooks"], (
-        "Codex hooks must declare PermissionRequest event (ADR-006). "
-        "If template removed it, ADR needs revision."
-    )
+    # PermissionRequest carried only `permission_gate` (ADR-006), retired by SPEC-hm-diet;
+    # SessionStart (sessionstart_drift + sessionid_envfile) is what the template wires now.
+    assert "SessionStart" in parsed["hooks"], "Codex hooks lost their SessionStart event"
+    assert "PermissionRequest" not in parsed["hooks"], "the retired permission_gate came back"
     # Codex must NOT emit PreCompact (ADR-004).
     assert "PreCompact" not in parsed["hooks"], (
         "Codex hooks template wrote PreCompact — Codex does not support it. "

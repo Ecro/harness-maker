@@ -1,16 +1,12 @@
 # Health
 
-> Latest-snapshot dashboard. `/hm:health` **overwrites** this file on every run
-> (`observability/dashboard.py:write_dashboard`, plain atomic write — not
-> append-only and not block-merged). Do not add hand-maintained panels here;
-> they are lost on the next health run. The 2-section schema below mirrors
-> exactly what the writer emits, so a reader can parse the
-> `## Structural` `score:` line.
+> Placeholder kept for older readers of this path. No command writes it since the health
+> command was retired; `hm check --slug <slug> --harness` reports the structural score instead.
 
 ## Structural
 
-Run `/hm:health` to populate the structural score.
+Run `hm check --slug <slug> --harness` for the structural score.
 
 ## Personalization
 
-Run `/hm:health` to populate the personalization score.
+Not measured.

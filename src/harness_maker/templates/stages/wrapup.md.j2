@@ -13,7 +13,7 @@
 
 ## Step 0.5 — Delegate Steps 1–5
 
-Run `hm wrapup_brief --root . --slug '<slug>'`. When it is `ok` and you can dispatch, send the brief to {{ hm.dispatch("stage-delegate", "it runs Steps 1–5 of `.claude/commands/hm/wrapup.md` and returns a receipt; never `git`") }}. Write its reply to a `mktemp` file with the Write tool and run `hm wrapup_receipt --root . --stage wrapup --worktree '<brief.worktree_root>' --receipt-file <file>`: exit 0 continues at Steps 6 → 7.6; exit 1 means the delegate claimed work not on disk, so print every mismatch verbatim and fix each gap first; exit 2 runs Steps 1–5 here. With no dispatch tool, run `hm delegation_ledger record --root . --stage wrapup --slug '<slug>' --kind dispatch --status unavailable`; when `degraded`, print its reason. Either way, then run Steps 1–5 here.
+Run `hm wrapup_brief --root . --slug '<slug>'`. When it is `ok` and you can dispatch, send the brief to {{ hm.dispatch("stage-delegate", "it runs Steps 1–5 of `.claude/commands/hm/wrapup.md` and returns a receipt; never `git`") }}. Write its reply to a `mktemp` file with the Write tool and run `hm wrapup_receipt --root . --stage wrapup --worktree '<brief.worktree_root>' --receipt-file <file>`: exit 0 continues at Steps 6 → 7.6; exit 1 means the delegate claimed work not on disk, so print every mismatch verbatim and fix each gap first; exit 2 runs Steps 1–5 here. With no dispatch tool, or a brief that is not `ok` (print its reason), run Steps 1–5 here.
 {%- endif %}
 
 ## Step 1 — Gate
@@ -37,15 +37,6 @@ Search first: `hm memory_retrieve --topic "<what changed>"`. Bodies: `mktemp` fi
 {%- if config.wrapup_docs %}
 - Update {{ config.wrapup_docs | map('tojson') | join(', ') | replace('"', '`') }} for this change.
 {%- endif %}
-{%- if config.second_brain.get('enabled') %}
-- **Second Brain.** Promote only what is durable across projects (a failure, decision, preference or project note): `hm second_brain promote --type <type> --source-slug '<slug>' --title '<title>' --body-file <path>`. Promoting nothing is a valid result. End with one line, `promotion evaluated: <N> candidates, <M> promoted`, where N counts this step's promotable entries and is not 0 when you wrote one.
-{%- endif %}
-- An open goal (`open` in `hm intent status --json`): write unasked, printing `intent: <verb> <id> — <what>`:
-  - `hm intent metric measure <id>` if its metric has `measure`, else, if this task measured it, `metric record <id> --value <n> --evidence-file <f>`.
-  - `hm intent question add <id> --status open --claim-file <f>`.
-  - `hm intent question observe <id> --relation <confirms|contradicts> --text-file <f>`.
-
-  Gap now `at_or_better` or the SPEC ends the goal: ask once with {{ hm.ask() }} met / missed / no_data / keep open; on a close, `hm intent close <id> --observed <v> --note-file <f>`.
 
 ## Steps 6 → 7.6 — Commit
 
@@ -61,4 +52,4 @@ Only on an `hm/<slug>` branch. From `<BASE>`, run `hm worktree task-land <slug> 
 
 ## Step 8 — Close
 
-Open your closing message with the change card verbatim{% if config.locale != 'en' %} (its free-text lines in `{{ config.locale }}`){% endif %}: Read `.claude/observability/change-card-<slug>.txt` (= `steps.change_card`); if that file is missing, `steps.understanding_block` verbatim; and the warning if `steps.understanding.status` is not `ok`/`none`. Then Step 5's intent writes; no other summary. Never push unasked.
+Open your closing message with the change card verbatim{% if config.locale != 'en' %} (its free-text lines in `{{ config.locale }}`){% endif %}: Read `.claude/observability/change-card-<slug>.txt` (= `steps.change_card`); if that file is missing, `steps.understanding_block` verbatim; and the warning if `steps.understanding.status` is not `ok`/`none`. No other summary. Never push unasked.

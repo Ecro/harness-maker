@@ -97,14 +97,15 @@ def _subject_key(kind: str, name: str) -> str:
 def test_the_inventory_is_not_empty() -> None:
     """Positive control — subset checks over an empty inventory hold vacuously."""
     inv = inventory()
-    assert len(inv["command"]) >= 9  # nine since 0.64.0
-    assert len(inv["agent"]) >= 10
-    assert len(inv["skill"]) >= 7  # 8 before SPEC-opus55-stale-cuts retired worktree-isolator
+    assert len(inv["command"]) >= 5  # nine from 0.64.0 until SPEC-hm-diet
+    assert len(inv["agent"]) >= 9  # 10 before SPEC-hm-diet retired consensus-arbiter
+    assert len(inv["skill"]) >= 2  # 7 before SPEC-hm-diet retired the rubric and intent skills
 
 
 def test_the_matrix_parsed_into_rows() -> None:
     """A parser that silently matched nothing would make every check below vacuous."""
-    assert len(matrix_rows()) >= 25  # 43 before 0.64.0 retired 15 subjects
+    # 43 before 0.64.0 retired 15 subjects; SPEC-hm-diet retired 11 more.
+    assert len(matrix_rows()) >= 16
 
 
 @pytest.mark.parametrize("kind", ["command", "agent", "skill"])

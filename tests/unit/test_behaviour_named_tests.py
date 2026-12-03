@@ -75,7 +75,7 @@ def test_bind_records_tests_before_red(tmp_path: Path) -> None:
     assert ac.test_ids == [NODE]
     assert ac.pending_test is True
     assert spec_machine.approval_state_of("demo", yaml_path).state == "approved"
-    red = check.run(check.Options(slug="demo", root=root, red=True, offline=True))
+    red = check.run(check.Options(slug="demo", root=root, red=True))
     section = red["sections"]["ac"]
     assert section["ok"] is True, section
     assert section["not_red"] == {}
@@ -175,7 +175,7 @@ def _drift_project(tmp_path: Path, test_text: str) -> tuple[Any, list[str]]:
     (root / "tests").mkdir()
     (root / "tests" / "test_fmt.py").write_text("import pytest\n\n" + test_text, encoding="utf-8")
     _venv(root)
-    ac = check.run(check.Options(slug="demo", root=root, offline=True))["sections"]["ac"]
+    ac = check.run(check.Options(slug="demo", root=root))["sections"]["ac"]
     return ac.get("golden"), ac.get("golden_drift", {}).get("acs", [])
 
 

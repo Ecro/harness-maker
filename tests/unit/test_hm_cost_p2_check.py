@@ -50,9 +50,7 @@ def _row_id(row: Any) -> str:
 def test_ac_002_golden_comparison(tmp_path: Path, row: Any) -> None:
     root = init_project(tmp_path / "p")
     _build(root, row.input["json"])
-    result = check.run(
-        check.Options(slug="demo", root=root, red=row.input["mode"] == "red", offline=True)
-    )
+    result = check.run(check.Options(slug="demo", root=root, red=row.input["mode"] == "red"))
     ac = result["sections"]["ac"]
     drift = ac.get("golden_drift", {})
     observed = {
@@ -88,7 +86,7 @@ def test_ac_002_drift_alone_fails_a_passing_section(tmp_path: Path, red: bool) -
         f"def test_golden():\n    assert {got} == 3600\n", encoding="utf-8"
     )
     _venv(root)
-    opts = check.Options(slug="demo", root=root, red=red, offline=True)
+    opts = check.Options(slug="demo", root=root, red=red)
 
     write_golden(root, {"AC-001": MATCHING["AC-001"]})
     clean = check.run(opts)
@@ -105,13 +103,13 @@ def test_ac_002_drift_alone_fails_a_passing_section(tmp_path: Path, red: bool) -
 def test_ac_002_absent_names_an_unexportable_row(tmp_path: Path) -> None:
     root = init_project(tmp_path / "p")
     write_spec(root, [param_ac("AC-001", [{"input": {"s": "x"}, "expected": {1: "one"}}])])
-    ac = check.run(check.Options(slug="demo", root=root, offline=True))["sections"]["ac"]
+    ac = check.run(check.Options(slug="demo", root=root))["sections"]["ac"]
     assert ac["golden"] == "absent"
     assert "AC-001" in ac["hint"]
     assert "refuses" in ac["hint"]
 
     write_golden(root, MATCHING)
-    ac = check.run(check.Options(slug="demo", root=root, offline=True))["sections"]["ac"]
+    ac = check.run(check.Options(slug="demo", root=root))["sections"]["ac"]
     assert ac["ok"] is False
     assert len(ac["golden_drift"]["acs"]) == 1
     assert ac["golden_drift"]["acs"][0].startswith("AC-001: row 0")
@@ -144,7 +142,7 @@ def strip(out: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
 
 
 def _full_fixture(root: Path) -> list[str]:
-    """Self-approved SPEC (no stamp at auto_full) and an offline CVE skip."""
+    """Self-approved SPEC (no stamp at auto_full)."""
     init_project(root)
     write_spec(root, [mech_ac("AC-001")])
     return ["--offline"]
@@ -190,9 +188,11 @@ def test_ac_006_compact_output(tmp_path: Path, fixture: Any) -> None:
     assert default_out == compact(full_out, keep)
     added = ("ac.golden", "ac.hint", "gates.reason")
     # SPEC-wrapup-gate AC-003 adds the `contract` section; every other section is unchanged.
+    # SPEC-hm-diet retired the `security` and `cve` sections the pre-change source still emits.
     no_contract = {k: v for k, v in full_out["sections"].items() if k != "contract"}
+    pre_kept = {k: v for k, v in pre_change_out["sections"].items() if k not in ("security", "cve")}
     assert strip({**full_out, "sections": no_contract}, added) == strip(
-        pre_change_out, ("gates.reason",)
+        {**pre_change_out, "sections": pre_kept}, ("gates.reason",)
     )
     # `gates.reason` may differ only in its last clause, which SPEC-pipeline-env-fixes reworded
     # to name the root and the lock-file rule.
@@ -208,4 +208,4 @@ def test_ac_006_compact_output(tmp_path: Path, fixture: Any) -> None:
         assert sections["ac"].get("waived") == ["AC-001"]
     else:
         assert sections["approval"].get("pending") is True
-        assert sections["cve"].get("status") == "skipped"
+        assert "cve" not in sections

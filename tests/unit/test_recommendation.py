@@ -66,7 +66,8 @@ def test_registry_contains_phase_4_and_8_axes() -> None:
 
     Phase 4 shipped ``wrapup_docs`` + ``mcp_servers``; Phase 8 migrated the
     existing transitive recommends (``preset``, ``mechanical_checks``, ``second_brain``) into
-    the registry; the methodology recommender left with its axis (SPEC-dev-mode-removal). Updating
+    the registry; the methodology recommender left with its axis (SPEC-dev-mode-removal), and
+    ``second_brain`` with Second Brain (SPEC-hm-diet). Updating
     this assertion is the intended forcing function so we notice
     unintentional registrations.
     """
@@ -77,7 +78,6 @@ def test_registry_contains_phase_4_and_8_axes() -> None:
                 "mcp_servers",
                 "preset",
                 "mechanical_checks",
-                "second_brain",
             },
         )
         == _PRODUCTION_AXES

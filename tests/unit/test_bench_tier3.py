@@ -565,7 +565,8 @@ def test_tier_one_and_two_hashes_are_unchanged(bench: ModuleType, tmp_path: Path
     build the project's `.venv` (earlier rows carry `569e17ef29ab`; the task bytes are the same).
     SPEC-hm-cost-p5 moved the report pin from a082ce5d4abd734b by one substitution, "target 5" ->
     "target 8" (asserted in test_hm_cost_p5_target.py); the scorecard carries no target and did
-    not move."""
+    not move. SPEC-hm-diet moved it from f9f464ebaeba81c1 by dropping the "record with:
+    uv run hm intent metric record …" lines with the intent layer."""
     assert bench.bench_hash() == "92672094f80e"
     assert bench.tier2_hash() == "1cf707c57e12"
     tools = {"ruff": "r", "mypy": "m"}
@@ -588,7 +589,7 @@ def test_tier_one_and_two_hashes_are_unchanged(bench: ModuleType, tmp_path: Path
     (tmp_path / "results.jsonl").write_text(eval3, encoding="utf-8")
     rows = bench.read_rows(tmp_path)
     report = hashlib.sha256(bench.report_text(rows).encode()).hexdigest()[:16]
-    assert report == "f9f464ebaeba81c1"
+    assert report == "f430966133103067"
     card = json.dumps(bench.scorecard(rows), sort_keys=True)
     assert hashlib.sha256(card.encode()).hexdigest()[:16] == "4a9d0dc59df6770c"
 

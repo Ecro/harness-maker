@@ -228,8 +228,6 @@ def recommend_mcp_servers(
 #                       telemetry shows zero override pattern)
 #   mechanical_checks → HIGH   (already silent today via mechanical_checks
 #                       template — behavior parity with current)
-#   second_brain      → HIGH   (vault_member detection is identity — the
-#                       file literally exists)
 # ──────────────────────────────────────────────────────────────────────────────
 
 
@@ -286,30 +284,4 @@ def recommend_mechanical_checks(
             confidence=Confidence.HIGH,
         ),
         signal=f"detected: {checks[0]}",
-    )
-
-
-@register("second_brain")
-def recommend_second_brain(
-    profile: ProjectProfile,
-    project_dir: Path,  # noqa: ARG001 — vault membership comes from profile probe.
-) -> Recommendation | None:
-    """Suggest enabling Second Brain when the project is a known vault member.
-
-    HIGH confidence: profile.vault_member is set from explicit file existence
-    (``.claude/obsidian.json``) — identity-level evidence. Returns None when
-    the project is not a vault member (no surface).
-    """
-    if not profile.vault_member:
-        return None
-    return Recommendation(
-        axis="second_brain",
-        value=True,
-        confidence=Confidence.HIGH,
-        evidence=RecommendationEvidence(
-            n_observations=1,
-            top_3_signals=["vault_member"],
-            confidence=Confidence.HIGH,
-        ),
-        signal="detected: .claude/obsidian.json",
     )

@@ -305,7 +305,11 @@ def test_the_pattern_still_catches_every_shape_the_renderer_can_emit() -> None:
         # The in-project spelling rendered up to 0.65.3 (SPEC-pipeline-env-fixes IRR-002).
         for tail in ("python -m harness_maker.*", "hm *", "hm second_opinion_invoke:*"):
             assert _retired_allow_reason(f"Bash(uv run --with {ref} {tail})"), (ref, tail)
+        for tail in ("python -m harness_maker.*", "hm *"):
             assert not _retired_allow_reason(f"Bash(uv run --no-project --with {ref} {tail})")
+        # SPEC-hm-diet retired the second opinion, so its no-project grant is pruned too.
+        no_project = f"Bash(uv run --no-project --with {ref} hm second_opinion_invoke:*)"
+        assert _retired_allow_reason(no_project), ref
 
 
 # ── invariant 2 — we no longer ship it ───────────────────────────────────────
@@ -472,34 +476,6 @@ def test_no_allow_literal_we_ever_shipped_survives_unaccounted_for(tmp_path: Pat
 # ── nothing may advise re-adding what the prune removes ──────────────────────
 
 
-def test_the_security_scanner_never_advises_a_rule_the_prune_would_remove(
-    tmp_path: Path,
-) -> None:
-    """`secscan.permissions` tells users what to replace a catch-all grant WITH, and
-    that line used to name `Bash(uv:*)` as the example of a "narrow" pattern — the
-    exact literal now pruned as an arbitrary-command grant.
-
-    That is an oscillation, not just stale prose: follow the advice, and the next
-    `--update` deletes the rule and prints a notice explaining why it was a bad idea.
-    Asserted as a cross-artifact relationship rather than on the sentence, so
-    rewording the advice cannot turn this red while the claim stays true.
-    """
-    from harness_maker.secscan.permissions import scan
-
-    settings = tmp_path / "settings.json"
-    settings.write_text(json.dumps({"permissions": {"allow": ["Bash(*)"]}}), encoding="utf-8")
-
-    findings = scan(settings)
-    assert findings, "the catch-all fixture stopped producing a finding"
-    for finding in findings:
-        for literal in _HARNESS_SHIPPED_ALLOW_LITERALS:
-            inner = literal.removeprefix("Bash(").removesuffix(")")
-            assert inner not in finding.fix, (
-                f"the scanner recommends {literal!r}, which the prune deletes on the "
-                f"next render — advice and prune contradict each other"
-            )
-
-
 # ── the deliberate coverage loss ─────────────────────────────────────────────
 
 
@@ -514,8 +490,9 @@ def test_arbitrary_python_c_is_not_re_granted_by_any_rule(tmp_path: Path) -> Non
     NEWLY costs you. That was wrong. The two templates that emit `python -c` use
     MULTI-LINE bodies, and Bash rules are matched per-subcommand after splitting on
     newline — so the Python body lines never matched any rule, `Bash(uv:*)` included.
-    They already prompted on every 0.43.0 install. `test_multiline_python_c_was_never
-    _covered_even_by_the_blanket_grant` measures that on the shape that actually ships.
+    They already prompted on every 0.43.0 install. (`test_multiline_python_c_was_never
+    _covered_even_by_the_blanket_grant` measured that until SPEC-hm-diet retired the last
+    template that emitted one.)
     """
     allow = _render_allow(tmp_path, preset=Preset.PRODUCTION, models=["codex", "antigravity"])
     # Every case must be separator-free. `os.system('id'); x` would be denied by the
@@ -531,44 +508,6 @@ def test_arbitrary_python_c_is_not_re_granted_by_any_rule(tmp_path: Path) -> Non
         assert not command_allowed_by(arbitrary, allow), (
             f"{arbitrary!r} is pre-approved again — a rule got widened back toward the "
             f"blanket grant"
-        )
-
-
-def test_multiline_python_c_was_never_covered_even_by_the_blanket_grant(tmp_path: Path) -> None:
-    """Measures the prune's real cost on the shape that actually ships.
-
-    A reviewer showed my "commands that now prompt" claim was false for the only
-    `python -c` the renderer emits: its body is multi-line, and the subcommand split on
-    newline leaves the Python lines unmatched by any rule. So the blanket grant never
-    covered it and the prune changes nothing here. Asserting this keeps the CHANGELOG
-    and the docstring above honest, and would fail if the matcher ever learned to
-    respect quoting (at which point the cost claim needs revisiting).
-    """
-    render_root = tmp_path / "r"
-    allow = _render_allow(render_root, preset=Preset.SIDE, models=[], loop=True)
-
-    # `^\s*` on both ends, because `/hm:loop-p5-batch` indents its block — an anchored
-    # `^!?` silently matched only ONE of the two emitting templates (REVIEW round 2).
-    bodies = [
-        m.group(1) + "\n" + m.group(2) + '"'
-        for path in render_root.rglob("*.md")
-        for m in re.finditer(
-            r'^\s*!?(uv run [^\n]*python -c ")\n(.*?)^\s*"',
-            path.read_text(encoding="utf-8"),
-            re.S | re.M,
-        )
-    ]
-    # One since 0.64.0: the other emitting template was `/hm:loop-p5-batch`, now retired.
-    assert len(bodies) >= 1, (
-        f"expected the emitting template, found {len(bodies)} — the extraction is "
-        f"anchored too tightly again, or a template stopped shipping `python -c`"
-    )
-
-    for cmd in bodies:
-        assert not command_allowed_by(cmd, allow), "prune-era rules cover it"
-        assert not command_allowed_by(cmd, [*allow, "Bash(uv:*)"]), (
-            "the blanket grant DID cover this shape after all — the documented cost of "
-            "the prune is understated and both docstrings need correcting"
         )
 
 
@@ -696,9 +635,7 @@ def test_deny_literals_are_not_pruned_from_allow() -> None:
 
 def test_the_notice_names_every_dropped_rule(capsys: pytest.CaptureFixture[str]) -> None:
     """Silence here reads as an unexplained new permission prompt days later."""
-    _merge_permissions(
-        {"allow": ["Bash(uv:*)", "Bash(agy --print --sandbox:*)"]}, {"allow": ["Read"]}
-    )
+    _merge_permissions({"allow": list(_HARNESS_SHIPPED_ALLOW_LITERALS)}, {"allow": ["Read"]})
     err = capsys.readouterr().err
     for literal, reason in _HARNESS_SHIPPED_ALLOW_LITERALS.items():
         assert literal in err

@@ -225,18 +225,10 @@ def test_span_end_is_wired_into_settings_json_not_the_dead_hooks_json(
     # the loop gate that used to share this group is retired (SPEC-retired-wiring)
     assert not any("loop_gate" in c for c in stop_cmds), stop_cmds
 
-    # PreCompact is the OTHER half of ADR-003's session-end closure, and the one that
-    # matters most: compaction is listed as a boundary class that produces
-    # unattributed runs. Wiring only Stop would leave a compaction boundary riding to
-    # the 400-turn cap, which is sized for whole runs — absorbed by `capped_turns`,
-    # invisible, and green.
-    precompact = settings["hooks"]["PreCompact"]
-    assert len(precompact) == 2, "both auto and manual matchers must close the span"
-    for entry in precompact:
-        cmds = [h["command"] for h in entry["hooks"]]
-        assert any("worktree span-end" in c for c in cmds), (entry.get("matcher"), cmds)
-        # SPEC-opus55-stale-cuts retired the snapshot hook that used to run beside it.
-        assert not any("flush_session" in c for c in cmds), (entry.get("matcher"), cmds)
+    # PreCompact was the other half of ADR-003's session-end closure. SPEC-hm-diet took
+    # observability out of the rendered harness and dropped it; Stop keeps `span-end` because
+    # the digest's `interrupted` reading needs closed spans.
+    assert "PreCompact" not in settings["hooks"], settings["hooks"].keys()
 
 
 def test_span_end_closes_the_span_when_only_stdin_carries_the_session_id(

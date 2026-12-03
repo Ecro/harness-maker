@@ -57,7 +57,7 @@ def _project(tmp: Path) -> Project:
 
 
 def _opts(root: Path, **kw: Any) -> check.Options:
-    return check.Options(**{"slug": "demo", "root": root, "offline": True, **kw})
+    return check.Options(**{"slug": "demo", "root": root, **kw})
 
 
 def _edit_record(root: Path, **fields: Any) -> None:
@@ -108,8 +108,6 @@ def _change(p: Project, change: str) -> None:
 
 VARIANTS: dict[str, dict[str, Any]] = {
     "reuse_red": {"red": True, "green_ok": {"AC-001"}},
-    "reuse_mutation": {"mutation": True},
-    "reuse_offline_differs": {"offline": False},
     "reuse_harness": {"harness": True},
     "reuse_full_differs": {"full": False},
     "reuse_green_ok_differs": {"green_ok": {"AC-001"}},
@@ -119,14 +117,14 @@ VARIANTS: dict[str, dict[str, Any]] = {
 def _act(p: Project, args: str, capsys: pytest.CaptureFixture[str]) -> tuple[dict[str, Any], str]:
     capsys.readouterr()
     if args in ("reuse", "plain"):
-        argv = ["--slug", "demo", "--root", str(p.root), "--offline", "--full"]
+        argv = ["--slug", "demo", "--root", str(p.root), "--full"]
         code = check.main([*argv, "--reuse"] if args == "reuse" else argv)
         captured = capsys.readouterr()
         line = json.loads(captured.out.strip().splitlines()[-1])
         assert line["exit"] == code
         return line, captured.err
     opts = _opts(p.root, **VARIANTS[args])
-    result = check.run(opts, reuse=True, cve_query=lambda *a, **k: [])
+    result = check.run(opts, reuse=True)
     return result, capsys.readouterr().err
 
 
@@ -134,7 +132,13 @@ def _row_id(row: Any) -> str:
     return "-".join(map(str, row.input.values()))
 
 
-@pytest.mark.parametrize("row", load_golden_table(SPEC_YAML, "AC-002"), ids=_row_id)
+#: SPEC-hm-diet removed `--mutation` and made `--offline` a no-op, so these golden rows have no
+#: input left to vary; the table keeps them as history.
+_RETIRED_ARGS = {"reuse_mutation", "reuse_offline_differs"}
+_ROWS = [r for r in load_golden_table(SPEC_YAML, "AC-002") if r.input["args"] not in _RETIRED_ARGS]
+
+
+@pytest.mark.parametrize("row", _ROWS, ids=_row_id)
 def test_ac_002_reuse(tmp_path: Path, row: Any, capsys: pytest.CaptureFixture[str]) -> None:
     if row.input["change"] == "git_dir_unwritable" and os.geteuid() == 0:
         pytest.skip("root ignores directory permissions")

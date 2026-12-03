@@ -444,7 +444,8 @@ def test_ac_006_stages_show_the_card(renders: dict[str, Path], runtime: str) -> 
     wrapup_ok = (
         "`steps.change_card`" in close
         and "Read `.claude/observability/change-card-<slug>.txt`" in close
-        and "no other summary" in close
+        # "No other summary" opens its own sentence since SPEC-hm-diet dropped the intent writes.
+        and "no other summary" in close.lower()
     )
     fallback_ok = (
         "`steps.understanding_block` verbatim" in close

@@ -93,7 +93,6 @@ def _run_make_update(
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli.sweep_orphans", return_value=MagicMock(deleted=[], kept=[])),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=answers),
         patch("harness_maker.cli.interview", return_value=answers),
         patch("harness_maker.worktree.subprocess.run", side_effect=_git_spy),

@@ -16,10 +16,11 @@ from tests.unit import light_lane_s3c_fixture as fx
 OLD: dict[str, dict[str, Any]] = json.loads(
     (fx.GOLDENS / "cli_a7403f2f.json").read_text(encoding="utf-8")
 )["outputs"]
+#: In the a7403f2f oracle, gone with their modules in SPEC-hm-diet.
+_RETIRED = frozenset(
+    {"autopilot status", "autopilot_caps boundary proceed", "autopilot_caps boundary merge-gate"}
+)
 LIGHT_PATH_CLIS = (
-    "autopilot status",
-    "autopilot_caps boundary proceed",
-    "autopilot_caps boundary merge-gate",
     "spec_machine approval-status",
     "spec_need record",
     "spec_need frontmatter-upsert",
@@ -31,7 +32,7 @@ LIGHT_PATH_CLIS = (
 
 def test_light_path_clis_unchanged() -> None:
     new = fx.light_path_outputs()
-    assert set(new) == set(LIGHT_PATH_CLIS) == set(OLD)
+    assert set(new) == set(LIGHT_PATH_CLIS) == set(OLD) - _RETIRED
     for cli in LIGHT_PATH_CLIS:
         out = new[cli]["stdout"]
         assert new[cli]["exit"] == 0, (cli, out)

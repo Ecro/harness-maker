@@ -46,8 +46,9 @@
     (PLAN-render-degrades-live-harness); the two files must now agree, and the divergence
     this comment described no longer exists.
     Every PreToolUse blocking gate carries `"timeout": 10`, matching its siblings.
-    permission_gate takes `--subordinate-to-deny-dangerous` (ADR-007) — Claude-only, so the
-    gate defers to this file's `permissions.deny` for the deny_dangerous opt-out.
+    SPEC-hm-diet retired permission_gate (the host's own permission system covers it) and the
+    PreCompact `worktree span-end` hooks (observability is dev-only now). Stop keeps
+    `span-end`: its `end` row is how Maker's digest tells a cut-off task (`interrupted`).
 
     ADR-010: `sessionstart_drift` is deliberately absent — the plugin bundle
     (`hooks/hooks.json` at plugin root) already fires it; rendering it here too
@@ -59,17 +60,11 @@
 -#}
 {
   "permissions": {
-    "allow": ["Read", "Bash(uv run --no-project --with {{ harness_maker_src_path }} python -m harness_maker.*)", "Bash(uv run --no-project --with {{ harness_maker_src_path }} hm *)", "Bash(uv run pytest:*)", "Bash(uv run ruff:*)", "Bash(uv run mypy:*)", "Bash(pytest:*)", "Bash(git:*)"{% if config.second_opinion and config.second_opinion.models %}, "Bash(uv run --no-project --with {{ harness_maker_src_path }} hm second_opinion_invoke:*)"{% endif %}{% if config.second_opinion and 'codex' in config.second_opinion.models %}, "Bash(codex exec:*)"{% endif %}{% if config.second_opinion and 'antigravity' in config.second_opinion.models %}, "Bash(agy --sandbox --print:*)"{% endif %}],
+    "allow": ["Read", "Bash(uv run --no-project --with {{ harness_maker_src_path }} python -m harness_maker.*)", "Bash(uv run --no-project --with {{ harness_maker_src_path }} hm *)", "Bash(uv run pytest:*)", "Bash(uv run ruff:*)", "Bash(uv run mypy:*)", "Bash(pytest:*)", "Bash(git:*)"],
     "deny": {% if config.permissions.deny_dangerous %}["Bash(rm:*)", "Edit(/etc/**)", "Edit(~/.ssh/**)", "Edit(~/.aws/**)"]{% else %}[]{% endif %}
   },
   "hooks": {
     "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {"type": "command", "command": "uv run --no-project --with \"{{ harness_maker_src_path }}\" python -m harness_maker.gates.permission_gate --subordinate-to-deny-dangerous", "timeout": 10}
-        ]
-      },
       {
         "matcher": "Write|Edit|MultiEdit",
         "hooks": [
@@ -85,20 +80,6 @@
     ],
     "Stop": [
       {
-        "hooks": [
-          {"type": "command", "command": "uv run --no-project --with \"{{ harness_maker_src_path }}\" python -m harness_maker.worktree span-end", "timeout": 10}
-        ]
-      }
-    ],
-    "PreCompact": [
-      {
-        "matcher": "auto",
-        "hooks": [
-          {"type": "command", "command": "uv run --no-project --with \"{{ harness_maker_src_path }}\" python -m harness_maker.worktree span-end", "timeout": 10}
-        ]
-      },
-      {
-        "matcher": "manual",
         "hooks": [
           {"type": "command", "command": "uv run --no-project --with \"{{ harness_maker_src_path }}\" python -m harness_maker.worktree span-end", "timeout": 10}
         ]

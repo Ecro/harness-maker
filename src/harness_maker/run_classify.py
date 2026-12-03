@@ -23,7 +23,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from .second_opinion_invoke import resolve_base_root
+from .git_root import resolve_base_root
 from .stage_spans import ReadDiagnostics, SpanAttribution
 
 SCHEMA_VERSION = 1

@@ -1,4 +1,4 @@
-"""SPEC-review-effect-measurement — the /hm:metrics step, the registry measure_cmd and the doc."""
+"""SPEC-review-effect-measurement — the registry measure_cmd and the doc (/hm:metrics retired)."""
 
 from __future__ import annotations
 
@@ -7,12 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-from harness_maker.models import InterviewAnswers, Preset, ProjectProfile, Target
-from harness_maker.render import DEFAULT_FREEZE_TIME, render
 from harness_maker.step_sensitivity import REGISTRY
-from harness_maker.synthesize import synthesize
 
 _REPO = Path(__file__).resolve().parents[2]
 
@@ -25,30 +20,6 @@ RULE_2_SENTENCE = (
     "**Rule 2.** With at least 20 counted reviews, if the 95% lower bound of the escape miss rate "
     "is above 50%, register a candidate task that reconsiders the lens fan-out default."
 )
-
-
-@pytest.fixture(scope="module")
-def rendered_metrics_variants(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
-    root = tmp_path_factory.mktemp("metrics")
-    bp = synthesize(
-        ProjectProfile(),
-        InterviewAnswers(preset=Preset.PRODUCTION, targets=[Target.CLAUDE_CODE, Target.CODEX]),
-    )
-    render(bp, root / ".claude", freeze_time=DEFAULT_FREEZE_TIME)
-    found = []
-    for f in sorted(root.rglob("*.md")):
-        text = f.read_text(encoding="utf-8")
-        if "delivery_metrics candidates" in text:
-            found.append(text)
-    return found
-
-
-def test_ac_010_metrics_renders_escape_step(rendered_metrics_variants: list[str]) -> None:
-    # Guards the guard: the Claude command must have been found (Codex renders no metrics).
-    assert len(rendered_metrics_variants) >= 1
-    for t in rendered_metrics_variants:
-        assert "review_effect escape-candidates" in t
-        assert "review_effect escape " in t
 
 
 def _entry(stage: str, ordinal: str):  # type: ignore[no-untyped-def]

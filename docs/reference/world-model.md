@@ -8,10 +8,10 @@
 
 ## Purpose
 
-The **world model** is three things the operator otherwise holds in their head: the intent
-layer (goals, metrics, questions), project knowledge (facts the code does not show) and task
-state. Maker is its one front door — a thin router skill that briefs, starts or resumes work,
-records facts and edits goals, and hands every real change to the procedure that already owns
+The **world model** is two things the operator otherwise holds in their head: project
+knowledge (facts the code does not show) and task state. (The intent layer was a third until
+SPEC-hm-diet retired it.) Maker is its one front door — a thin router skill that briefs, starts
+or resumes work, records facts, and hands every real change to the procedure that already owns
 it. It routes; every gate, consent rule and approval of the target stays in force. The work
 serves intent `WORLD-INTENT-CLOSED-LOOP` (feedback reaches the next decision without being
 re-instructed).
@@ -31,38 +31,36 @@ re-instructed).
   (IRR-003): `.claude/skills/<handle>/SKILL.md` (Claude Code, and Cursor which reads
   `.claude/skills`) and `.agents/skills/<handle>/SKILL.md` (Codex). Invocation: `/maker`,
   `$maker` (Codex), or addressing it by name ("maker야 …").
-- Rename removes the pristine old router skill and keeps an edited one (AC-005). Modular add
-  of the world-model skill is refused, so no second router can appear
-  (SPEC-world-model-followups AC-011). Rendered size ≤ 4,689 chars on every target
+- Rename removes the pristine old router skill and keeps an edited one (AC-005). `make --add`
+  is gone (SPEC-hm-diet), so no second router can be grafted on. Rendered size ≤ 4,689 chars on every target
   (4,500 plus `--no-project ` at its three harness-maker invocations, SPEC-pipeline-env-fixes).
 
 ## The only entrance (SPEC-maker-front-door-improvements IRR-001/002)
 
 Before this, `intent-layer` and `project-knowledge` triggered themselves from their own
 descriptions, so an unnamed goal or fact request could enter by three doors with three
-different contexts. Now:
+different contexts. Now (`intent-layer` itself was retired by SPEC-hm-diet):
 
-- Both skills render with `disable-model-invocation: true` (Claude Code / Cursor). Codex gets
+- `project-knowledge` renders with `disable-model-invocation: true` (Claude Code / Cursor). Codex gets
   `.agents/skills/<n>/agents/openai.yaml` with `policy.allow_implicit_invocation: false`
   (template `skills/_codex/openai.yaml.j2`, a new owned path that ownership and the orphan
   sweep must track).
-  Typing `/intent-layer` or `$intent-layer` still runs them.
-- Maker reaches them by **Reading their SKILL.md before any write**; the consent rules inside
-  are unchanged. Read-only goal and status questions are answered from the briefing — a
+  Typing `/project-knowledge` or `$project-knowledge` still runs it.
+- Maker reaches it by **Reading its SKILL.md before any write**; the consent rules inside
+  are unchanged. Read-only status questions are answered from the briefing — a
   procedure is read only to change something (AC-005).
 - `/hm:` stage descriptions end with `Only when typed, or via <Name>.` This is **advisory**
   gating: a Maker handoff invokes stages model-side, so a hard flag would break it (AC-003).
   Autopilot and `hm:loop` were retired in 0.64.0.
 - The always-loaded `## World model` pointer (CLAUDE.md / AGENTS.md /
-  `.cursor/rules/harness.mdc`, ≤ 400 chars per variant at NAME_MAX/HANDLE_MAX) routes goal,
-  metric, fact, status and resume asks to Maker even unnamed or mid-stage; ordinary build/fix asks do
+  `.cursor/rules/harness.mdc`, ≤ 400 chars per variant at NAME_MAX/HANDLE_MAX) routes fact,
+  status and resume asks to Maker even unnamed or mid-stage; ordinary build/fix asks do
   not go there. It also carries decision capture and the aside rule. The 400 cap supersedes
   SPEC-world-model-followups AC-013's 200. The `## Project knowledge` pointer (≤ 300 chars)
   names the Maker invocation and the procedure file path, because the skill no longer
   triggers on its own (AC-004, AC-014).
-- `/hm:help` lists `intent-layer` / `project-knowledge` as `typed only`.
 
-Adding another self-triggering entrance — or making either skill model-invocable again —
+Adding another self-triggering entrance — or making the skill model-invocable again —
 reopens the multi-door problem this SPEC closed.
 
 ## Routes
@@ -70,9 +68,9 @@ reopens the multi-door problem this SPEC closed.
 | Request | Route |
 |---|---|
 | empty, "status", "where are we" | Briefing (read-only) |
-| "add / fix / investigate X", "research / spec / build X" | Start |
+| "add / fix / investigate X", "spec / build X" | Start |
 | "continue", "이어서", "resume" | Resume |
-| goal, metric, assumption, intent; a project fact | Goals and facts |
+| a project fact | Facts |
 | "what next?" | Briefing + 2–4 options; starts no stage |
 
 ## Briefing digest (`hm world_model digest`)
@@ -85,9 +83,7 @@ session id: `"${CLAUDE_SESSION_ID}"` in Claude Code's digest step, `"$HM_SESSION
   object; failure surfaces as `unavailable`, never as an exit code (followups AC-001/002).
 - **Fields**: `tasks` (≤ 5, newest first: `slug`, `next_stage`, `last_stage`, `last_seen`,
   `other_session`, `parked`, `latest_artifact {name, at}`, `interrupted` — present only when
-  `true`), `more`, `autopilot`, `intents`
-  (`open[] {id, metric_id, last, target, gap}` — open goals with values mirrored from
-  `hm intent status`, `—` when absent; SPEC-intent-lean), `recent` commits.
+  `true`), `more`, `recent` commits. (`autopilot` and `intents` were dropped by SPEC-hm-diet.)
 - `next_stage` is derived from artifacts, not spans: approved SPEC → REVIEW →
   wrapup (review and verify retired in 0.64.0). execute writes the REVIEW only after its fix loop
   (SPEC-review-after-fixes), so an execute interrupted before then resumes in execute. Past the 5 s artifact budget (`DEADLINE_S`) a task reports `null`.
@@ -102,7 +98,7 @@ session id: `"${CLAUDE_SESSION_ID}"` in Claude Code's digest step, `"$HM_SESSION
 - **`parked`**: RESEARCH is the task's only artifact, its frontmatter `created` is older than
   7 days (`PARK_DAYS`), and there is no commit beyond base. Parked tasks sort last. An absent
   `created` is **not** parked — unknown is never parked.
-- **Trim order over the cap**: drop `recent` → intents beyond 3 → tasks down to 3 →
+- **Trim order over the cap**: drop `recent` → tasks down to 3 →
   `last_seen`/`last_stage` → `latest_artifact`. **`other_session` and `interrupted` are never
   dropped** from a shown task: Briefing shows `other_session`, and Resume picks the single
   `interrupted` task. A new field must slot into this order (or be cheaper than everything above it), or
@@ -158,40 +154,11 @@ substitution: its command keeps `"$HM_SESSION_ID"` and `$HOME`.
 
 ## Start → scope (IRR-007/008)
 
-Maker picks the end stage from the ask (research cues → research; spec cues → spec;
-build/만들어/고쳐 → full pipeline; unclear → research) and names entry and end point in one
-route line. A research-only ask enters research, never spec (AC-007). Maker routes only:
-SPEC-retired-text IRR-001 (2026-10-17) removed its autopilot step and reversed IRR-005, since
-0.64.0 retired autopilot. The `hm autopilot narrow` command below still exists in Python, but
-Maker no longer runs it.
-
-**`narrow` (`autopilot.narrow`) — invariants:**
-
-- **Never arms, never widens.** Base = `restore_pipeline` if set, else `pipeline`; it writes
-  `pipeline = base[..end]` and `restore_pipeline = base`. Recomputing from the saved armed
-  pipeline means a second narrow can only select a prefix of what was armed (AC-009).
-- Never changes level, `created_at` or session.
-- **No-op cases** (exit 0, JSON `reason`, nothing written): no marker, foreign/stale/invalid
-  marker, level `gated` (every boundary halts at kill_switch, so the restore branch could never
-  fire and the write would only leave a latent `restore_pipeline`), stage not in the armed
-  pipeline, pipeline already ends there, or the marker changed during the update
-  (byte-identity write).
-- **Undo path**: on a narrowed marker, `--until <armed end>` — or `--until wrapup` when the
-  armed pipeline lacks wrapup — restores the armed pipeline. Only the literal `wrapup` counts
-  as the absent-stage undo; a typo or invented stage leaves a deliberate narrowing alone.
-
-**Restore at the boundary** (`autopilot_caps`, `autopilot.restore_narrowed`): at the narrowed
-end the boundary restores the armed pipeline and reports `narrow_end: true` instead of
-clearing the marker (AC-008), so the session stays armed for its next run. A skipped restore
-names its cause: `no_marker`, `not_narrowed`, `superseded` (a newer narrow won), `invalid`,
-`raced` (two byte-identity misses).
-
-**Marker field `restore_pipeline`** (IRR-008): optional `list[AtomicStage] | None` on
-`AutopilotMarker`; `None` = not narrowed, the absent-case default that keeps pre-upgrade markers
-valid under `extra="forbid"`. **Every `.hm-autopilot*` reader must accept it** — the same rule
-as the loop-marker header in [`multi-session-worktree.md`](multi-session-worktree.md): a reader
-that parses the marker on its own and rejects unknown keys turns every narrowed session into an
-"invalid marker".
+Maker picks the end stage from the ask (spec cues → spec; build/만들어/고쳐 → full pipeline;
+unclear → spec, whose interview settles what is vague) and names entry and end point in one
+route line. Research cues used to end at `hm:research`; SPEC-hm-diet retired that stage.
+Maker routes only. The autopilot `narrow` step and the `restore_pipeline` marker field went
+with the autopilot modules (SPEC-retired-text IRR-001, then SPEC-hm-diet).
 
 ## Resume, decision capture, mid-stage aside
 
@@ -203,7 +170,7 @@ that parses the marker on its own and rejects unknown keys turns every narrowed 
   only), else one closed question. Resume first runs
   `narrow --until wrapup` to undo a leftover narrowing.
 - **Decision capture** (AC-016): a decision or scope change made in conversation about an
-  in-flight task is written to its most downstream artifact (PLAN, else SPEC, else RESEARCH)
+  in-flight task is written to its most downstream artifact (PLAN, else SPEC)
   **before replying** — otherwise a pause loses it, and the digest's `latest_artifact` is what
   makes it findable again (AC-015).
 - **Mid-stage aside** (AC-017): opens `<Name> —`, at most 6 lines; decisions recorded as
@@ -225,14 +192,13 @@ topic is clipped to 200 codepoints. `--floor-entry-bytes` / `--floor-byte-cap` w
 | Test | Pins |
 |---|---|
 | `tests/render/test_render_world_model.py` | render path, absent-key default, rename sweep, pointer in every always-loaded variant, onboarding order, `--ci` / flag forwarding, configure dimension (SPEC-world-model-name) |
-| `tests/render/test_render_world_model_followups.py` | router briefs from one digest, resume fields, localized errors, modular add/remove refusal, name round-trip, router name / Codex token, help listing (SPEC-world-model-followups) |
-| `tests/render/test_render_maker_front_door.py` | only-entrance flags, Codex `openai.yaml`, stage description gate, pointer routing and caps (400 / 300), help `typed only`, procedure reads, ask → end stage, injected command fail-soft and `allowed-tools`, Maker ≤ 4,689 chars, decision capture, aside |
+| `tests/render/test_render_world_model_followups.py` | router briefs from one digest, resume fields, localized errors, name round-trip, router name / Codex token (SPEC-world-model-followups) |
+| `tests/render/test_render_maker_front_door.py` | only-entrance flags, Codex `openai.yaml`, stage description gate, pointer routing and caps (400 / 300), procedure reads, ask → end stage, injected command fail-soft and `allowed-tools`, Maker ≤ 4,689 chars, decision capture, aside |
 | `tests/render/test_render_maker_digest_bash_step.py` | no `!` injection on either target; one digest bash block, introduced as the first step on every call (SPEC-maker-digest-bash-step) |
 | `tests/render/test_render_maker_digest_session_id.py` | Claude digest command holds no shell expansion and its `allowed-tools` rule is a literal prefix; Codex command unchanged; a substituted session id decides `other_session` |
 | `tests/integration/test_boundary_maker_default_permissions.py` | live (`INTEGRATION=1`): `/maker` loads in the default permission mode, with and without `CLAUDE_CODE_IGNORE_PERSISTED_TRUST`, and the digest gets the session id (or, untrusted headless, its denial names the right command) |
 | `tests/unit/test_world_model_digest.py` | the followups digest contract: byte cap, exit 0, `next_stage` from artifacts, ordering and cap, base resolution |
-| `tests/unit/test_maker_digest.py` | active intents within the cap, worst-case floors, trim order keeping `other_session`, `maker_load` row (incl. no id / unwritable dir), `parked` last, `latest_artifact` |
-| `tests/unit/test_autopilot_narrow.py` | stop and restore, never widens, pre-upgrade marker validates, double narrow, undo path (armed end and absent `wrapup`), unknown stage keeps a narrowing, distinct restore causes, `superseded` |
+| `tests/unit/test_maker_digest.py` | worst-case floors, trim order keeping `other_session`, `maker_load` row (incl. no id / unwritable dir), `parked` last, `latest_artifact` |
 | `tests/unit/test_memory_retrieve_bounded.py` | 8,192-byte cap (incl. huge Hangul body / topic), lexical-first, floor fills only empty slots |
 
 ## Live check

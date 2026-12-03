@@ -187,8 +187,8 @@ def test_the_rendered_command_list_is_non_empty() -> None:
     exists to reject.
     """
     commands = _rendered_hm_commands()
-    assert len(commands) >= 9, commands  # nine since 0.64.0
-    for expected in ("health", "execute", "wrapup"):  # configure retired in 0.64.0
+    assert len(commands) >= 5, commands  # nine since 0.64.0, five since SPEC-hm-diet
+    for expected in ("make", "execute", "wrapup"):  # configure retired in 0.64.0, health later
         assert expected in commands, (expected, sorted(commands))
 
 
@@ -199,9 +199,9 @@ def test_the_slash_scanner_rejects_a_name_that_does_not_render() -> None:
     """
     registered = _rendered_hm_commands()
     found = set(
-        _HM_SLASH.findall("see `/hm:health`, `@hm-wrapup`, `$hm-spec`, and `/hm:does-not-exist`")
+        _HM_SLASH.findall("see `/hm:make`, `@hm-wrapup`, `$hm-spec`, and `/hm:does-not-exist`")
     )
-    assert {"health", "wrapup", "spec"} <= found, found
+    assert {"make", "wrapup", "spec"} <= found, found
     assert sorted(w for w in found if w not in registered) == ["does-not-exist"]
 
 

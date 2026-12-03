@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from harness_maker import autopilot, worktree
+from harness_maker import worktree
 from harness_maker.gates import worktree_gate
 
 _GATE_SRC = Path(worktree_gate.__file__)
@@ -49,14 +49,12 @@ def test_strip_agrees_with_resolve_marker_root_inside_a_worktree(
 
     expected = repo.absolute() if harness_yaml else wt.absolute()
     assert worktree_gate._strip_worktree(wt) == expected
-    assert autopilot.resolve_marker_root(wt) == expected
 
 
 def test_strip_leaves_a_harness_root_alone(tmp_path: Path) -> None:
     (tmp_path / ".claude").mkdir()
     (tmp_path / ".claude" / "harness.yaml").write_text("preset: Side\n", encoding="utf-8")
     assert worktree_gate._strip_worktree(tmp_path) == tmp_path.absolute()
-    assert autopilot.resolve_marker_root(tmp_path) == tmp_path.absolute()
 
 
 def test_a_plain_subdirectory_walks_up_to_the_harness_root(tmp_path: Path) -> None:
@@ -72,7 +70,6 @@ def test_a_plain_subdirectory_walks_up_to_the_harness_root(tmp_path: Path) -> No
     src = repo / "src" / "deep"
     src.mkdir(parents=True)
     assert worktree_gate._strip_worktree(src) == repo.absolute()
-    assert autopilot.resolve_marker_root(src) == repo.absolute()
 
 
 def test_a_peer_marker_is_honored_from_a_subdirectory_cwd(

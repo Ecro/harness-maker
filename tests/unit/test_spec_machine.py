@@ -877,13 +877,16 @@ def test_bound_ids_guard_sees_real_bindings() -> None:
     # Negative control: a deleted test, a missing file, and a method named without its class.
     assert not _ids_resolves("tests/unit/test_render.py::test_no_such_test")
     assert not _ids_resolves("tests/unit/no_such_file.py::test_x")
-    assert not _ids_resolves("tests/unit/hooks/test_loop_gate.py::test_found_in_cwd")
-    assert _ids_resolves("tests/unit/hooks/test_loop_gate.py::TestFindMarker::test_found_in_cwd")
+    # (test_loop_gate.py, the earlier example, left with the loop gate in SPEC-hm-diet.)
+    recall = "tests/unit/test_memory_retrieve_recall.py"
+    assert not _ids_resolves(f"{recall}::test_stem_strips_plural_s")
+    assert _ids_resolves(f"{recall}::TestStemBranches::test_stem_strips_plural_s")
     assert set(_ids_known_dead()) == {
         "pr-c-cursor",
         "pre-existing",
         "pr-s-stage-collapse",
         "dead-modules",
+        "hm-diet",
     }
 
 

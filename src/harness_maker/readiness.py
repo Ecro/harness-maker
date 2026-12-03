@@ -547,7 +547,7 @@ def tracked_but_ignored_observability(project_dir: Path) -> list[str] | None:
     than green, because "could not look" must never read as "looked and found nothing".
     Paths are repo-relative, sorted, so the remediation command is stable across runs.
     """
-    from harness_maker.second_opinion_invoke import _git_stdout  # noqa: PLC0415
+    from harness_maker.git_root import git_stdout as _git_stdout  # noqa: PLC0415
 
     if _git_stdout(["rev-parse", "--show-toplevel"], project_dir) is None:
         return None
@@ -1094,27 +1094,10 @@ def _dim_guardrails(project_dir: Path, *, session_id: str | None = None) -> Dime
     in_session = bool(os.environ.get("CLAUDECODE"))
     if claude_target and in_session:
         resolved = session_id if session_id is not None else os.environ.get("HM_SESSION_ID")
-        if resolved is None:
-            # The caller never wired the probe — a render predating `--session-id`.
-            # Weight 0 is the honest value, not a hedge: this dimension's signal weights
-            # sum to 145 against a cap of 100, so ANY failure of weight <= 45 moves the
-            # score by exactly zero. Declaring 15 would read as a cost that provably is
-            # not charged. The `action` is load-bearing — `improvement.py` drops signals
-            # with `action is None` before priority is computed, and that is the only
-            # channel carrying the remedy (ADR-004).
-            signals.append(
-                _signal(
-                    "sessionid_envfile_probe_wired",
-                    False,
-                    0,
-                    "the live session-id probe was not wired: this command did not pass "
-                    "--session-id, so whether the SessionStart plumbing works is unknown "
-                    "(a stale render, not a degraded session)",
-                    "Re-render the harness with /harness-maker:make --update so "
-                    '/hm:health passes --session-id "$HM_SESSION_ID"',
-                )
-            )
-        else:
+        # `None`: no caller passes the id since SPEC-hm-diet retired /hm:health, so the old
+        # `sessionid_envfile_probe_wired` remedy ("re-render so /hm:health passes it") could
+        # never be met. Unknown is reported as nothing rather than as a finding.
+        if resolved is not None:
             live_ok = bool(resolved)
             signals.append(
                 _signal(
@@ -1260,7 +1243,7 @@ def _dim_guardrails(project_dir: Path, *, session_id: str | None = None) -> Dime
                 True,
                 5,
                 f"{probe_error} — tracked-snapshot probe did not run (transient?); "
-                "re-run /hm:health",
+                "re-run `hm check --slug <slug> --harness`",
                 None,
                 not_applicable=True,
             )
@@ -1416,9 +1399,9 @@ def _dim_workflow_clarity(project_dir: Path) -> DimensionScore:
     # The fused-workflow axis was removed (PLAN-harness-diet ADR-001/002). Its
     # `fused_workflow_present` signal is NOT simply deleted — a weight-30 signal that
     # can never pass again is a permanent phantom penalty. The successor asks the
-    # question that still has an answer: is every stage actually installed? The four
-    # stages are SPEC-hm-overhaul-p1's (review and verify retired in 0.64.0).
-    atomic_stages = {"research", "spec", "execute", "wrapup"}
+    # question that still has an answer: is every stage actually installed? The three
+    # stages are SPEC-hm-diet's (review and verify retired in 0.64.0, research in hm-diet).
+    atomic_stages = {"spec", "execute", "wrapup"}
     present = {c.stem for c in commands} & atomic_stages
     missing = sorted(atomic_stages - present)
     signals.append(
@@ -1589,83 +1572,6 @@ def _dim_observability_setup(project_dir: Path) -> DimensionScore:
             25,
             "dashboard.md exists" if dashboard.is_file() else "dashboard.md missing",
             None if dashboard.is_file() else "Run /hm:ai-readiness to render the dashboard",
-        )
-    )
-
-    # `second_brain.enabled: true` with a vault that is not there. Today that surfaces ONLY when a
-    # `second_brain` subcommand runs, so a wrapup that never reaches Step 5.6 shows nothing and the
-    # promotion pipeline is silently dead. `weight=0`: this dimension's weights sum to 100, and
-    # AC-012 asks for the condition to be REPORTED, not scored — an environment/config fact rather
-    # than a harness-quality defect. Reachability is `is_dir()`, deliberately NOT `second_brain`'s
-    # stricter "parent carries .obsidian/" rule: re-implementing that here would put the same rule
-    # in two places, and a standing condition only needs to know the path is not there.
-    _sb_enabled = False
-    _sb_vault: str | None = None
-    _sb_hy = project_dir / ".claude" / "harness.yaml"
-    if _sb_hy.is_file():
-        try:
-            from harness_maker.io_utils import load_harness_yaml as _lhy_sb
-
-            _sb_cfg = _lhy_sb(_sb_hy)
-            _sb_block = _sb_cfg.get("second_brain") if isinstance(_sb_cfg, dict) else None
-            if isinstance(_sb_block, dict):
-                _sb_enabled = _sb_block.get("enabled") is True
-                _raw_vault = _sb_block.get("vault_path")
-                _sb_vault = str(_raw_vault) if _raw_vault else None
-        except Exception:  # noqa: BLE001 — degrade to N-A, never crash readiness
-            _sb_enabled = False
-    # Truthiness first, and `if _sb_vault else False` rather than `bool(...) and ...` because the
-    # former narrows for mypy AND rejects `""`, which `Path("")` would turn into `.` — a directory
-    # that always exists, so an empty vault_path would read as reachable.
-    #
-    # Resolution goes through `second_brain._vault_root`, the SAME resolver the promotion path uses
-    # (review finding, P2). A bare `Path(_sb_vault)` diverged from it twice over: no `expanduser()`,
-    # so a perfectly working `vault_path: ~/Documents/vault` was reported as unresolvable with an
-    # action telling the user to fix a correct config; and relative paths resolved against the
-    # process cwd instead of the harness root, so inside `.worktrees/<slug>/` the signal could read
-    # **reachable** while promotion wrote nothing — a false green on the exact silent-dead-pipeline
-    # condition this signal exists to catch. The looser `is_dir()` check (vs. the `.obsidian/`
-    # parent rule) is still deliberate per the note above; only the PATH resolution is shared.
-    #
-    # `OSError` is caught because `Path.is_dir()` swallows only ENOENT/ENOTDIR/EBADF/ELOOP and
-    # PROPAGATES EACCES and ENAMETOOLONG. This is the first probe in this dimension to stat an
-    # arbitrary user string, so an over-long path or a vault under a directory the user cannot
-    # traverse (a root-owned mount, a macOS TCC-protected iCloud path — a common Obsidian location)
-    # would have killed the whole `/hm:health` run for one weight-0 signal.
-    _vault_reachable = False
-    if _sb_vault:
-        try:
-            from harness_maker.models import SecondBrainConfig
-            from harness_maker.second_brain import _vault_root as _sb_vault_root
-
-            _vault_reachable = _sb_vault_root(
-                project_dir, SecondBrainConfig(enabled=True, vault_path=_sb_vault)
-            ).is_dir()
-        except OSError:
-            _vault_reachable = False
-        except Exception:  # noqa: BLE001 — degrade to "unreachable", never crash readiness
-            _vault_reachable = False
-    signals.append(
-        _signal(
-            "second_brain_vault_reachable",
-            passed=(not _sb_enabled) or _vault_reachable,
-            weight=0,
-            evidence=(
-                "second_brain disabled — promotion not expected"
-                if not _sb_enabled
-                else (
-                    f"vault reachable at {_sb_vault}"
-                    if _vault_reachable
-                    else f"second_brain.enabled but vault_path does not resolve: {_sb_vault!r}"
-                )
-            ),
-            action=(
-                None
-                if (not _sb_enabled) or _vault_reachable
-                else "Fix second_brain.vault_path in .claude/harness.yaml, or set enabled: false — "
-                "wrapup Step 5.6 promotion cannot run against an absent vault"
-            ),
-            not_applicable=not _sb_enabled,
         )
     )
 

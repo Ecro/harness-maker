@@ -98,7 +98,10 @@ def test_the_inline_body_is_labelled_as_the_degraded_path(tmp_path: Path) -> Non
     over and cannot tell which one runs."""
     body = _wrapup(tmp_path, stages=["wrapup"])
 
-    assert "degraded" in body.lower()
+    # The word was `degraded` (the delegation ledger's status) until SPEC-hm-diet unwired that
+    # ledger; the fallback sentence names the condition directly now.
+    assert "With no dispatch tool, or a brief that is not `ok`" in body
+    assert "run Steps 1–5 here" in body
 
 
 # ------------------------------------------------------------------ size

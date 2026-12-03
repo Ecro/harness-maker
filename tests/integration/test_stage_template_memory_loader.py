@@ -1,4 +1,4 @@
-"""Integration tests for memory_retrieve invocation in research/plan/spec stage templates.
+"""Integration tests for memory_retrieve invocation in the execute/spec stage templates.
 
 PLAN-memory-md-operations Phase 2 — verify all three stage templates carry the
 new helper invocation and have dropped the legacy "first 60 lines" / rg "<key
@@ -23,25 +23,13 @@ _TEMPLATES_DIR = _REPO_ROOT / "src" / "harness_maker" / "templates" / "stages"
 
 @pytest.fixture
 def stage_source() -> dict[str, str]:
-    """Read the three stage `.j2` source bodies."""
+    """Read the stage `.j2` source bodies (SPEC-hm-diet retired research)."""
     out: dict[str, str] = {}
-    for stage in ("research", "execute", "spec"):
+    for stage in ("execute", "spec"):
         path = _TEMPLATES_DIR / f"{stage}.md.j2"
         assert path.is_file(), f"missing template: {path}"
         out[stage] = path.read_text(encoding="utf-8")
     return out
-
-
-def test_research_template_invokes_memory_retrieve(stage_source: dict[str, str]) -> None:
-    body = stage_source["research"]
-    assert "hm memory_retrieve" in body, "research stage must invoke memory_retrieve helper"
-
-
-def test_research_template_drops_first_60_lines_pattern(stage_source: dict[str, str]) -> None:
-    body = stage_source["research"]
-    assert "first 60 lines" not in body, (
-        "research stage must no longer reference 'first 60 lines' skim pattern"
-    )
 
 
 def test_execute_template_invokes_memory_retrieve(stage_source: dict[str, str]) -> None:
@@ -63,17 +51,6 @@ def test_spec_template_drops_rg_key_terms_memory_pattern(stage_source: dict[str,
     )
 
 
-def test_session_hot_tier_dropped_in_research(stage_source: dict[str, str]) -> None:
-    """session-tier-slim ADR-001: research no longer reads the session tier.
-
-    The decision journal is gone; only wiki + failures load (via the helper).
-    """
-    body = stage_source["research"]
-    assert ".claude/memory/session" not in body, (
-        "research stage must NOT read the session tier (checkpoint-only now — ADR-001)"
-    )
-
-
 def test_execute_reads_no_session_tier() -> None:
     """execute was the last consumer of the session tier (the compaction checkpoint and the
     legacy `[decision:*]` blocks it was told to ignore). SPEC-opus55-stale-cuts retired the
@@ -84,13 +61,13 @@ def test_execute_reads_no_session_tier() -> None:
     assert "[decision:*]" not in body
 
 
-def test_all_three_templates_use_the_shared_cli_prefix(
+def test_the_stage_templates_use_the_shared_cli_prefix(
     stage_source: dict[str, str],
 ) -> None:
     """0.64.0: a stage names `hm …` once and states the install-ref prefix once through
     `_hm.md.j2`'s `cli()` macro, for both hosts; no `!` line or `Bash("…")` wrapper is
     rendered per call any more."""
-    for stage in ("research", "execute", "spec"):
+    for stage in ("execute", "spec"):
         body = stage_source[stage]
         idx = body.find("hm memory_retrieve")
         assert idx >= 0, f"{stage}: no memory_retrieve invocation"

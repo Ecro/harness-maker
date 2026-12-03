@@ -22,11 +22,9 @@ import yaml
 from harness_maker.improvement import ActionItem
 
 # Pinned LLM-judgment skills (PLAN-antisycophancy-2026-05 ADR-005; relevance-filter removed in
-# 0.22.3 per ADR-0007; security-scanner and refdocs-search retired in 0.64.0).
-PINNED_SKILLS: tuple[str, ...] = (
-    "agent-quality-rubric",
-    "ai-readiness-rubric",
-)
+# 0.22.3 per ADR-0007; security-scanner and refdocs-search retired in 0.64.0; the two rubric
+# skills retired in SPEC-hm-diet, which left none).
+PINNED_SKILLS: tuple[str, ...] = ()
 
 VALID_VARIANTS: frozenset[str] = frozenset({"full", "reframe", "soft"})
 _MARKER_PATTERN = re.compile(r"<!--\s*@hm:communication_variant:\s*(full|reframe|soft)\s*-->")
@@ -41,7 +39,7 @@ def discover_dispatchers(template_dir: Path) -> list[Path]:
 
 
 def discover_pinned_skills(template_dir: Path) -> list[Path]:
-    """4 LLM-judgment skill SKILL.md.j2 (ADR-005; relevance-filter removed in 0.22.3)."""
+    """The pinned LLM-judgment skills' SKILL.md.j2 (ADR-005); none ship since SPEC-hm-diet."""
     skills = template_dir / "skills"
     if not skills.is_dir():
         return []

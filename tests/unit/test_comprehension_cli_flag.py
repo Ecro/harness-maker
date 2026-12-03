@@ -61,7 +61,6 @@ def _run(tmp_path: Path, *args: str) -> tuple[int, str, dict[str, object]]:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli._write_harness_manifest"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=real_answers),
         patch("harness_maker.cli.interview", return_value=real_answers),
@@ -186,7 +185,6 @@ def test_reinterview_does_not_clobber_an_explicit_depth_flag(tmp_path: Path) -> 
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli._write_harness_manifest"),
         patch("harness_maker.cli.interview", return_value=fresh),
     ):
@@ -257,7 +255,6 @@ def test_reinterview_preserves_an_explicit_on_disk_depth(tmp_path: Path) -> None
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli._write_harness_manifest"),
         patch("harness_maker.cli.interview", return_value=fresh),
     ):
@@ -318,7 +315,6 @@ def test_reinterview_and_a_preset_switch_together(
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli._write_harness_manifest"),
         patch("harness_maker.cli.interview", return_value=fresh),
     ):

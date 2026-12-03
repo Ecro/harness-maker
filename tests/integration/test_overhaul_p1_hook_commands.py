@@ -21,9 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from harness_maker import autopilot
 from harness_maker.loop_marker import format_marker_content
-from harness_maker.models import AtomicStage
 from tests._overhaul_p1_ref import REPO_ROOT, clean_env, init_project, ref_root, run_make
 
 _WORKERS = 8
@@ -136,11 +134,9 @@ def _arm_markers(project: Path) -> None:
     (project / ".claude" / ".hm-loop-active").write_text(
         format_marker_content(_SESSION, [worktree]), encoding="utf-8"
     )
-    autopilot.write(
-        project,
-        level="auto_safe",
-        pipeline=[AtomicStage("spec"), AtomicStage("execute")],
-        claude_session_id=_SESSION,
+    # A leftover 0.67 autopilot marker (SPEC-hm-diet retired the writer; the file can remain).
+    (project / ".claude" / f".hm-autopilot-{_SESSION}").write_text(
+        json.dumps({"level": "auto_safe", "pipeline": ["spec", "execute"]}), encoding="utf-8"
     )
 
 

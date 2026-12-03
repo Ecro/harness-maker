@@ -174,45 +174,6 @@ def test_ac010_name_error_is_localized(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 # ---------------------------------------------------------------------------
-# AC-011 — modular add of the world-model skill is refused
-# ---------------------------------------------------------------------------
-
-
-class _Run:
-    def __init__(self, res: Any, root: Path) -> None:
-        self.exit_code = res.exit_code
-        self.output = res.output
-        self.root = root
-
-
-def run_make_add(component: str, tmp: Path, flag: str = "--add") -> _Run:
-    repo = _bootstrap(tmp)
-    with _chdir(repo):
-        res = CliRunner().invoke(app, ["make", str(repo), flag, component])
-    return _Run(res, repo)
-
-
-def test_ac_011_modular_add_refused(tmp_path: Path) -> None:
-    r = run_make_add("skill:world-model", tmp_path)
-    assert (  # noqa: PT018
-        r.exit_code != 0
-        and "/hm:configure" in r.output
-        and not (r.root / ".claude/skills/world-model").exists()
-    )
-    assert (
-        "world-model" not in load_harness_yaml(r.root / ".claude/harness.yaml")["skills"]["enabled"]
-    )
-
-
-@pytest.mark.parametrize("component", ["skill:world-model", "skill:maker"])
-def test_ac011_modular_remove_of_router_refused(component: str, tmp_path: Path) -> None:
-    r = run_make_add(component, tmp_path, flag="--remove")
-    assert r.exit_code != 0, r.output
-    assert "/hm:configure" in r.output
-    assert (r.root / ".claude/skills/maker/SKILL.md").is_file()
-
-
-# ---------------------------------------------------------------------------
 # AC-012 — accepted names round-trip and noncharacters are rejected (property)
 # ---------------------------------------------------------------------------
 
@@ -294,27 +255,3 @@ def test_ac_014_router_body_name(tmp_path: Path) -> None:
     assert "# Atlas" in claude and "Atlas —" in claude and "$atlas" in codex  # noqa: PT018
     assert "Maker" not in claude.split("---", 2)[-1]
     assert "/atlas" not in codex
-
-
-# ---------------------------------------------------------------------------
-# AC-015 — help lists the router under its handle
-# ---------------------------------------------------------------------------
-
-_AC015 = load_golden_table(_SPEC_YAML, "AC-015")
-
-
-@pytest.mark.parametrize("locale", ["en", "ko"])
-def test_ac015_help_lists_router(locale: str, tmp_path: Path) -> None:
-    repo = _bootstrap(
-        tmp_path,
-        "--locale",
-        locale,
-        "--targets",
-        "claude-code,codex",
-        "--world-model-name",
-        "Atlas",
-    )
-    files = {"claude": ".claude/commands/hm/help.md", "codex": ".agents/skills/hm-help/SKILL.md"}
-    for row in _AC015:
-        text = (repo / files[row.input["runtime"]]).read_text(encoding="utf-8")
-        assert row.expected["token"] in text, (locale, row.input)

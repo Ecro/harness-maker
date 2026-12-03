@@ -2,7 +2,7 @@
     Included by the atomic + workflow command wrappers (Claude + Codex) and under a
     `## Output Language` heading in CLAUDE.md / AGENTS.md. Drives all user-facing live
     output + the start/end summary banners to config.locale; code, identifiers, and
-    persisted deliverables stay English. Presence-audited by /hm:health (config.locale
+    persisted deliverables stay English. (config.locale
     always defaults to "en", so there is no StrictUndefined leg). is_codex-agnostic.
     Absent-case (CLAUDE.md 2026-06-08): isolated wrapper renders may omit `config`
     entirely — fall back to "en" rather than fail, matching the system locale default.

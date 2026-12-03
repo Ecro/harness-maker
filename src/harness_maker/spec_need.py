@@ -152,7 +152,7 @@ def record_spec_need(
             detected_at=_now_iso(),
             changed_files_hash=changed_files_hash,
         )
-        from harness_maker.second_opinion_invoke import resolve_base_root  # noqa: PLC0415
+        from harness_maker.git_root import resolve_base_root  # noqa: PLC0415
 
         effective_path = audit_path or (
             resolve_base_root(root) / ".claude" / "observability" / f"spec-need-{target}.jsonl"

@@ -2502,14 +2502,12 @@ def prune_stale(base_dir: Path, *, dry_run: bool = False) -> PruneReport:
             report.removed_markers.append(marker)
             if not dry_run:
                 marker.unlink(missing_ok=True)
-        # Autopilot markers are TTL-based, not path-based, so they need their own predicate
-        # (review round 1, SR-3). Deferred import: `autopilot` imports THIS module at module
-        # scope, so a top-level import here would be a cycle.
-        if not dry_run:
-            from harness_maker.autopilot import gc_expired_markers
-
-            for name in gc_expired_markers(base):
-                report.removed_markers.append(claude_dir / name)
+        # Autopilot was retired (SPEC-hm-diet); a leftover `.hm-autopilot*` marker has no
+        # reader, so it is always an orphan.
+        for marker in sorted(claude_dir.glob(".hm-autopilot*")):
+            report.removed_markers.append(marker)
+            if not dry_run:
+                marker.unlink(missing_ok=True)
 
     for wt in _scan_dangling_worktrees(base):
         report.removed_worktrees.append(wt)

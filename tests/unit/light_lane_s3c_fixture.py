@@ -10,7 +10,6 @@ of that tree.
 from __future__ import annotations
 
 import contextlib
-import functools
 import hashlib
 import io
 import json
@@ -21,7 +20,6 @@ import stat
 import subprocess
 import tempfile
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime, timedelta
 from itertools import product
 from pathlib import Path
 from typing import Any
@@ -594,8 +592,7 @@ jobs:
 
 def run_light_path_clis(base: Path) -> dict[str, dict[str, Any]]:
     """Run every S6 CLI once on its own succeeding fixture; return masked stdout and exit code."""
-    from harness_maker import autopilot, autopilot_caps, spec_machine, spec_need
-    from harness_maker.models import AtomicStage
+    from harness_maker import spec_machine, spec_need
     from harness_maker.observability import verification_cache
     from tests.unit import light_lane_s3a_fixture as s3a
 
@@ -606,35 +603,7 @@ def run_light_path_clis(base: Path) -> dict[str, dict[str, Any]]:
         rc, stdout = _capture(fn)
         out[name] = {"exit": rc, "stdout": _mask(stdout, root)}
 
-    # autopilot status — an armed marker for this session.
-    root = base / "status"
-    s3a.init_repo(root)
-    created = (datetime.now(UTC) - timedelta(minutes=10)).isoformat()
-    autopilot.write(
-        root,
-        level="auto_safe",
-        pipeline=[AtomicStage(s) for s in s3a.DEFAULT_PIPELINE],
-        now=created,
-        claude_session_id=SESSION_ID,
-    )
-    keep(
-        "autopilot status",
-        root,
-        lambda: autopilot.main(["status", "--root", str(root), "--session-id", SESSION_ID]),
-    )
-
-    # autopilot_caps boundary — proceed (light, passing check, execute) and the merge gate
-    # (verify, auto_full, the AC-003 oracle case of s3a).
-    for name, case in (
-        ("autopilot_caps boundary proceed", s3a.Case("full", "none", "research", gate="clear")),
-        (
-            "autopilot_caps boundary merge-gate",
-            s3a.Case("light", "passed", "verify", "auto_full"),
-        ),
-    ):
-        root = base / name.replace(" ", "_")
-        argv = s3a.build(root, case)
-        keep(name, root, functools.partial(autopilot_caps.main, argv))
+    # (autopilot status and autopilot_caps boundary ran here until SPEC-hm-diet removed both.)
 
     # spec_machine approval-status on an approved light SPEC.
     root = base / "approval"

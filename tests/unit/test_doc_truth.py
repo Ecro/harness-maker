@@ -62,10 +62,8 @@ from typing import get_args
 import pytest
 import yaml
 
-from harness_maker.hooks import sessionstart_drift
 from harness_maker.io_utils import load_harness_yaml
 from harness_maker.models import (
-    AdaptiveConfig,
     AutonomyConfig,
     AutonomyLevel,
     InterviewAnswers,
@@ -367,80 +365,6 @@ def test_ac_008_the_readme_worktree_claim_holds_on_both_arms(
         f"no single README line covers the enabled={arm} arm (needs all of {required}); "
         f"the golden requires: {row.expected}"
     )
-
-
-# ---------------------------------------------------------------------------
-# AC-009 — the personalization advisory names the threshold that fired
-# ---------------------------------------------------------------------------
-
-_AC009_ROWS = load_golden_table(_MACHINE_SPEC, "AC-009")
-
-
-@pytest.mark.parametrize(
-    "row",
-    _AC009_ROWS,
-    ids=[f"{r.input['overrides']}ov/{r.input['days_since_audit']}d" for r in _AC009_ROWS],
-)
-def test_ac_009_the_advisory_names_the_threshold_that_fired(row: GoldenRow) -> None:
-    """The composer's own contract. The **observable** arm is in `test_sessionstart_drift.py`.
-
-    Two-sided: the machine reason matches the golden, AND the prose names that threshold only.
-    Reason alone would pass a composer that classifies correctly and still prints the count
-    threshold in every branch — the shipped defect. Prose alone would pass on an incidental digit.
-
-    The `session` / `days` / `both` enum is not invented here: it is the golden table's own
-    `expected` column (`machine.yaml`, AC-009), so the contract this phase introduces is the one
-    the SPEC already specifies.
-
-    Bounded patterns, not `str(n) in text` — see the sibling test's docstring for why the golden's
-    particular numbers make plain containment sound only by accident.
-    """
-    config = AdaptiveConfig()
-    n_overrides = int(row.input["overrides"])
-    days_since = float(row.input["days_since_audit"])
-
-    composed = sessionstart_drift.compose_audit_advisory(
-        n_overrides=n_overrides, days_since=days_since, config=config
-    )
-    assert composed is not None, (
-        f"{n_overrides} overrides / {days_since} days should trip a threshold "
-        f"({config.audit_session_threshold} / {config.audit_days_threshold})"
-    )
-    reason, additional, system = composed
-
-    assert reason == row.expected, (
-        f"{n_overrides} overrides / {days_since} days classified as {reason!r}, "
-        f"golden expects {row.expected!r} "
-        f"(thresholds: {config.audit_session_threshold} overrides, "
-        f"{config.audit_days_threshold} days)"
-    )
-
-    count_pat = rf"\b{config.audit_session_threshold}\b"
-    days_pat = rf"\b{config.audit_days_threshold}\b"
-    expect_count = row.expected in ("session", "both")
-    expect_days = row.expected in ("days", "both")
-
-    assert (re.search(count_pat, additional) is not None) is expect_count, (
-        f"the advisory {'omits' if expect_count else 'cites'} the override threshold "
-        f"({config.audit_session_threshold}) on the {row.expected} branch: {additional!r}"
-    )
-    assert (re.search(days_pat, additional) is not None) is expect_days, (
-        f"the advisory {'omits' if expect_days else 'cites'} the days threshold "
-        f"({config.audit_days_threshold}) on the {row.expected} branch: {additional!r}"
-    )
-
-    assert system, "the systemMessage half must stay populated — a banner needs both fields"
-    # One-sided on the systemMessage: production names NO threshold there, so requiring the
-    # firing one would invent a contract. Forbidding the NON-firing one still kills the naive
-    # fix that appends the count threshold to both strings.
-    if not expect_count:
-        assert re.search(count_pat, system) is None, (
-            f"the systemMessage cites the override threshold that did not fire: {system!r}"
-        )
-    if not expect_days:
-        assert re.search(days_pat, system) is None, (
-            f"the systemMessage cites the days threshold that did not fire: {system!r}"
-        )
 
 
 # ---------------------------------------------------------------------------

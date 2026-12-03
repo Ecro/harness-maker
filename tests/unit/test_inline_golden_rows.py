@@ -69,7 +69,7 @@ def test_ac_002_hm_check_compares_inline_rows(
     tmp_path: Path, rows_literal: str | None, golden: str, drift: list[str]
 ) -> None:
     root = _project(tmp_path, rows_literal)
-    result = check.run(check.Options(slug="demo", root=root, offline=True))
+    result = check.run(check.Options(slug="demo", root=root))
     ac = result["sections"]["ac"]
     assert ac.get("golden") == golden, ac
     assert ac.get("golden_drift", {}).get("acs", []) == drift, ac
@@ -86,7 +86,7 @@ def test_ac_002_with_a_json_file_both_are_compared(tmp_path: Path) -> None:
     pass while the pasted rows still drift."""
     root = _project(tmp_path, "[({'s': '1h'}, 3601), ({'s': 'bad'}, 'ValueError')]")
     write_golden(root, {"AC-001": [{"input": r["input"], "expected": r["expected"]} for r in ROWS]})
-    ac = check.run(check.Options(slug="demo", root=root, offline=True))["sections"]["ac"]
+    ac = check.run(check.Options(slug="demo", root=root))["sections"]["ac"]
     assert ac["golden"] == "present"
     assert ac["golden_drift"]["acs"] == ["AC-001"], ac
 
@@ -99,7 +99,7 @@ def test_ac_002_every_file_holding_the_rows_is_compared(tmp_path: Path) -> None:
         "AC_001_ROWS = [({'s': '1h'}, 999)]\n\n\ndef test_ac_001_more():\n    assert True\n",
         encoding="utf-8",
     )
-    ac = check.run(check.Options(slug="demo", root=root, offline=True))["sections"]["ac"]
+    ac = check.run(check.Options(slug="demo", root=root))["sections"]["ac"]
     assert ac["golden_drift"]["acs"] == ["AC-001"], ac
 
 
@@ -110,7 +110,7 @@ def test_ac_002_every_file_holding_the_rows_is_compared(tmp_path: Path) -> None:
 )
 def test_ac_002_rows_that_are_not_a_literal_are_drift(tmp_path: Path, rows_literal: str) -> None:
     root = _project(tmp_path, rows_literal)
-    ac = check.run(check.Options(slug="demo", root=root, offline=True))["sections"]["ac"]
+    ac = check.run(check.Options(slug="demo", root=root))["sections"]["ac"]
     assert ac["golden_drift"]["acs"] == ["AC-001"], ac
 
 
@@ -129,7 +129,7 @@ def test_ac_002_a_sibling_without_rows_is_drift(tmp_path: Path) -> None:
     (root / "tests" / "test_other.py").write_text(
         "def test_ac_002_other():\n    assert True\n", encoding="utf-8"
     )
-    ac = check.run(check.Options(slug="demo", root=root, offline=True))["sections"]["ac"]
+    ac = check.run(check.Options(slug="demo", root=root))["sections"]["ac"]
     assert ac["golden"] == "inline"
     assert ac["golden_drift"]["acs"] == ["AC-002"], ac
 

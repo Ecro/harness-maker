@@ -103,12 +103,6 @@ _ALL_STAGES = ["execute", "research", "spec", "review", "wrapup", "verify"]
 _STAGES_WITH_INTERVIEW = ["research", "spec", "verify"]
 
 
-def test_research_codex_render_no_dollar_arguments() -> None:
-    """research rendered with is_codex=True must not contain $ARGUMENTS."""
-    rendered = _render_stage("research", is_codex=True)
-    assert "$ARGUMENTS" not in rendered, "Codex research render contains $ARGUMENTS"
-
-
 # ── Config threading: config_dump flows into stage_body ───────────────────────
 
 

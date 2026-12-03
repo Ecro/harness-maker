@@ -25,12 +25,13 @@ from harness_maker.communication_audit import (
 _REPO_TEMPLATES = Path(__file__).resolve().parents[2] / "src/harness_maker/templates"
 
 
-def test_discover_dispatchers_returns_12_agents() -> None:
+def test_discover_dispatchers_returns_10_agents() -> None:
     found = discover_dispatchers(_REPO_TEMPLATES)
     # 16 dispatcher templates (excludes _body / _partials); judgment-reviewer added
     # in PLAN-judgment-ac-binding, stage-delegate in PLAN-economics-attribution-and-carry;
-    # 0.64.0 deleted stuck, security-auditor, executor and autoloop-coder.
-    assert len(found) == 12
+    # 0.64.0 deleted stuck, security-auditor, executor and autoloop-coder; SPEC-hm-diet deleted
+    # consensus-arbiter and code-verifier.
+    assert len(found) == 10
     names = {f.stem.removesuffix(".md") for f in found}
     assert "code-reviewer" in names
     assert "autoloop-coder" not in names
@@ -39,12 +40,12 @@ def test_discover_dispatchers_returns_12_agents() -> None:
     assert not any(f.name.endswith("_body.md.j2") for f in found)
 
 
-def test_discover_pinned_skills_returns_two_llm_judgment() -> None:
+def test_discover_pinned_skills_finds_none_since_the_rubrics_left() -> None:
     found = discover_pinned_skills(_REPO_TEMPLATES)
-    # relevance-filter removed in 0.22.3 (ADR-0007); security-scanner, refdocs-search in 0.64.0
-    assert len(found) == 2
-    parents = {f.parent.name for f in found}
-    assert parents == set(PINNED_SKILLS)
+    # relevance-filter removed in 0.22.3 (ADR-0007); security-scanner, refdocs-search in 0.64.0;
+    # the two rubric skills in SPEC-hm-diet.
+    assert found == []
+    assert PINNED_SKILLS == ()
 
 
 def test_repo_full_scan_returns_zero_items_when_clean() -> None:

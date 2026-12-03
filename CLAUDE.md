@@ -10,7 +10,7 @@
 >
 > 모델이 발전할수록 hm 은 모델이 지금도 앞으로도 하지 않는 것만 가볍게 남긴다 (세션 간 기억, 전체 테스트 게이트, 강제 리뷰, 사람 승인과 IRR 잠금, SPEC·테스트 누적, 작업별 worktree, 이해 변화 요약). 모델이 스스로 하게 된 기능은 측정한 뒤 걷어내거나 CLI 로 옮긴다.
 >
-> 대상은 1인 시니어 개발자다. 시니어에게 필요한 건 설명이 아니라 바뀐 가정과 위험을 드러내는 것이다. 그래서 학습·코칭 모드, 역량 평가, 팀 협업 기능은 만들지 않는다. 결정 주체 규칙과 지표는 `.claude/intent.yaml` 에 있다.
+> 대상은 1인 시니어 개발자다. 시니어에게 필요한 건 설명이 아니라 바뀐 가정과 위험을 드러내는 것이다. 그래서 학습·코칭 모드, 역량 평가, 팀 협업 기능은 만들지 않는다. 결정 주체 규칙과 지표는 `.claude/intent.yaml` 에 있다 (이 저장소의 기록 파일; intent 레이어 기능은 SPEC-hm-diet 에서 은퇴).
 
 ## LLM 활용 원칙 (최우선)
 
@@ -26,7 +26,7 @@ harness-maker 는 Claude Code + Codex 의 플러그인으로, **LLM 판단력을
 
 ## 프로젝트 정체성
 - **이름**: harness-maker (Claude Code + Codex 플러그인)
-- **단일 메타 명령**: `/harness-maker:make` (audit/add/remove/promote 플래그)
+- **단일 메타 명령**: `/harness-maker:make` (`--update`, `--reinterview` 등 플래그)
 - **사용자 명령은 `/hm:` prefix** — Claude Code 는 `/hm:<name>`, Codex 는 `$hm-<name>`
 - **언어**: English-default (locale=en 디폴트). interview 첫 질문이 locale (free-text). 한국어 등 다른 locale 도 입력 가능, unknown locale 은 en 으로 silent fallback
 - **타깃 IDE**: `targets` 축으로 사용자가 명시 선택 (아래 §Targets 정책 참조)
@@ -39,16 +39,7 @@ harness-maker 는 Claude Code + Codex 의 플러그인으로, **LLM 판단력을
 - **인터뷰 정책**: 명시 multi-select 강제. **auto-detect 금지** (디렉토리 존재 여부 등으로 추론하지 않음). 사용자 의도 확인 필수.
 - **Default fallback**: 옛 harness.yaml 에 `targets` 키 없을 때만 `[claude-code]` silent fallback + 경고 로그. 신규 인터뷰는 항상 명시 선택.
 - **Cursor 제거 (0.63.0, SPEC-hm-overhaul-p1 IRR-001)**: harness.yaml 또는 `--targets` 의 `cursor` 는 `make` 1회당 경고 1줄 후 제거 (빈 목록 → `[claude-code]`), `agent_models.*.cursor` 는 경고 후 tier alias 일 때만 Claude 모델로 쓰임 (0.62 동작). 남은 `.cursor/` 파일은 pristine (manifest + 0.62 출하 entry 그대로) 일 때만 삭제, 그 외는 KEPT (`cursor_retire`). `hook_host` 는 hook 별로 판단 — kept 파일이 그 모듈을 살아있는 `--with` 로 돌릴 때만 Claude 사본이 물러남.
-- **Codex dual role** (PLAN-codex-second-llm-integration ADR-009): `codex` 는 IDE asset 렌더링 (`.codex/`) 뿐 아니라 second-LLM provider 역할도 한다. 이 provider 축은 **`harness.yaml.second_opinion`** (PLAN-second-opinion-multi-model 이 옛 `codex_second_opinion` 을 대체) 로 제어된다 — `targets` 와 직교. 자세한 건 아래 **Cross-model second opinion (multi-model)**.
-  - **Cross-model second opinion (multi-model)** — full rules: [`docs/reference/second-opinion.md`](docs/reference/second-opinion.md). Load-bearing rules:
-    - `harness.yaml.second_opinion.models` (`codex`/`antigravity`, orthogonal to `targets`). Every CLI call goes through `harness_maker.second_opinion_invoke`; never inline a raw CLI in a recipe (four silent-skip bugs shipped that way).
-    - k-of-N consensus with K=2 fixed; PIDA acceptance gate plus a vote freeze (one model call per review in `/hm:execute`); every failure mode is warn-and-proceed.
-    - Never hand-compute ledger rates. Use `hm verifier_discrimination report --ledger .claude/observability/second-opinion.jsonl`. It applies `.ledger-exclusions.json`; a hand count was 30× off.
-    - A green `/hm:health` smoke proves the base path only, not the worktree path.
-
-```
-hm verifier_discrimination report --ledger .claude/observability/second-opinion.jsonl
-```
+- **Codex**: IDE asset 렌더링 (`.codex/`) 만 한다. 옛 second-LLM provider 역할 (`second_opinion`) 은 SPEC-hm-diet 에서 은퇴 — 키는 inert 로 남고 `make` 가 경고한다. 기록: [`docs/reference/second-opinion.md`](docs/reference/second-opinion.md).
 
 ## 기술 결정 (변경 금지)
 
@@ -94,11 +85,11 @@ harness-maker 는 **dual plugin** — 두 marketplace 에 등록 가능:
 
 **Codex target 추가** (`targets` 에 `codex` 포함 시):
 - `.codex/config.toml` — Codex CLI 전역 설정 (features, mcp_servers)
-- `.codex/hooks.json` — Codex hooks (PascalCase + PermissionRequest 이벤트)
+- `.codex/hooks.json` — Codex hooks (PascalCase; SessionStart + block strictness 의 spec_gate)
 - `.codex/agents/<name>.toml` — 에이전트 TOML (developer_instructions = agent body)
 - `AGENTS.md` — 프로젝트 루트 instructions (block-merge markers 포함)
 - `.agents/skills/<name>/SKILL.md` — 기존 skill 의 Codex 경로 dual-render (개수는 `templates/skills/` 가 소스; 고정 숫자를 여기 적으면 skill 하나 추가할 때마다 이 줄이 조용히 틀려진다)
-- `.agents/skills/hm-<stage>/SKILL.md` — 4개 stage (research/spec/execute/wrapup) + `hm-help` 의 stage-trigger skill
+- `.agents/skills/hm-<stage>/SKILL.md` — 3개 stage (spec/execute/wrapup) 의 stage-trigger skill
 
 **Worktree 공유**: `.worktrees/` 단일 디렉토리. cleanup 은 prefix 매치로 자기 것만 (`execute-*`, `plan-*`, `phase-*`, `autoloop-*`).
 
@@ -193,7 +184,7 @@ Codex 의 plugin marketplace 가 GitHub 에서 직접 fetch.
 
 Full text, including the 2026-06-02 enforcement correction: [`docs/reference/security-permissions.md`](docs/reference/security-permissions.md).
 - Claude Code does **not** enforce agent frontmatter `permissions:`; it was removed in 0.40.0. The only real boundary is `tools:`. A reviewer has no Bash, so it cannot run anything. For an executor, "no writes outside `.worktrees/**`" is a prompt instruction, not an enforced rule.
-- Main-session `settings.json` deny is opt-in (default OFF, `permissions.deny_dangerous`). `Write(<path>)` and `Bash(curl * | sh)` are dead syntax. `curl|sh` is caught by the `permission_gate` hook.
+- Main-session `settings.json` deny is opt-in (default OFF, `permissions.deny_dangerous`). `Write(<path>)` and `Bash(curl * | sh)` are dead syntax. The `permission_gate` hook that caught `curl|sh` was retired by SPEC-hm-diet; nothing in the rendered harness blocks it now.
 - Every generated file carries `generated_by + content_hash + source_template + harness_maker_version` in its frontmatter.
 
 ## Context Lint (v1.6)
@@ -208,7 +199,7 @@ Deliberately deferred; this has not been left unreviewed. Full reasoning: [`docs
 
 ## Step sensitivity classes (COMP / HOST / INV / TUNE)
 
-`src/harness_maker/step_sensitivity.py` 가 렌더된 4 stage 의 모든 `Step|Phase|Check` 헤딩에
+`src/harness_maker/step_sensitivity.py` 가 렌더된 3 stage 의 모든 `Step|Phase|Check` 헤딩에
 감도 클래스를 붙인다 (PLAN-workflow-steps-vs-model-capability). **COMP** = 모델 능력 보상 —
 모델이 좋아질수록 줄여도 되는 산문. **HOST** = 호스트 하네스(Claude Code/Codex)가 이제
 네이티브로 하는 것. **INV** = 모델과 무관하게 유지 — 컨텍스트 창을 넘어 살아남는 상태, 결정적
@@ -220,18 +211,18 @@ plan-validator, fan-out) — `remeasure_on`/`measure_cmd` 필드가 재측정 �
   strictness) 렌더의 모든 헤딩이 레지스트리에 있어야 하고(무분류 헤딩 = 테스트 실패), Side 기본값은 knob 을
   가진 어떤 엔트리(HOST 포함)에서도 Production 보다 공격적일 수 없다 (`knob`/`ordering`, 비공허 바닥 ≥3).
   렌더는 레지스트리를 읽지 않는다 — 검사이지 파생이 아니다 (ADR-005).
-- **증거 등급**: `***`/`**`/`*` 는 harness-bench 관례, `unsourced: 19` 는 기준을 충족하는 근거가
+- **증거 등급**: `***`/`**`/`*` 는 harness-bench 관례, `unsourced: 17` 는 기준을 충족하는 근거가
   없는 항목 수 — RESEARCH 행 없이 이웃에서 상속했거나 (ADR-009), 조사했지만 찾지 못했다
   (`RESEARCH-source-plan-steps`). TUNE 수치는 전부 **Side-preset only, n=** 표기 —
   stage-agent ledger 에 Production 행이 0 이다. FAIL 율은 가치 증명이 아니다 (plan-validator 는
   40건 중 37건 MAJOR_REVISION — 변별력 미입증).
-- **커버리지 한계** (ADR-007): `second_opinion.models`/`delegation`/`mechanical_checks` 토글로
+- **커버리지 한계** (ADR-007): `delegation`/`mechanical_checks` 토글로
   게이트된 헤딩은 `renders_when` 만 적고 커버리지 약속 밖이다 — toggle on-arm 추가는 후속.
 - **모델 릴리스 시**: `grep TUNE src/harness_maker/step_sensitivity.py` 로 재측정 대상을 뽑고
   각 `measure_cmd` 를 돌린 뒤 등급/클래스를 갱신한다. 캡·산문 삭제는 그 결과로만.
 
 ## Workflow (autoloop CODER 가 알아야 할 점)
-- **Stage**: 4개 (research/spec/execute/wrapup, 0.64.0 SPEC-hm-overhaul-p1). review 는 execute 안에서, 검증은 wrapup 의 `hm check` 로. `/hm:review`·`/hm:verify`·`/hm:configure`·`/hm:loop` 은 은퇴.
+- **Stage**: 3개 (spec/execute/wrapup; SPEC-hm-diet 가 research 를 은퇴). review 는 execute 안에서, 검증은 wrapup 의 `hm check` 로. `/hm:review`·`/hm:verify`·`/hm:configure`·`/hm:loop` (0.64.0), `/hm:research`·`/hm:health`·`/hm:metrics`·`/hm:help` (SPEC-hm-diet) 은 은퇴.
 - **Stage 연결** = 사용자가 다음 stage 를 직접 치거나, Maker 가 Advance 규칙으로 같은 세션에서 이어 들어간다 (사람이 필요한 지점에서 멈춤, push 안 함; SPEC-maker-advance). 루프는 호스트의 `/loop`. 융합 명령 축은 0.47.0 에서 제거됨 (PLAN-harness-diet ADR-001/002).
 - 각 stage 명령은 self-contained — 런타임에 `.claude/stages/`·`.claude/hm/` 를 읽지 않는다.
 
@@ -254,7 +245,7 @@ plan-validator, fan-out) — `remeasure_on`/`measure_cmd` 필드가 재측정 �
 
 ## Multi-session worktree (PLAN-worktree-cross-session-data-loss-defense + PLAN-multisession-worktree-concurrency)
 
-Full specification (per-task model, 5-layer defense, loop-marker and per-session marker scoping): [`docs/reference/multi-session-worktree.md`](docs/reference/multi-session-worktree.md). **Read it before touching `worktree.py`, `loop_marker.py`, `autopilot.py` or `worktree_gate.py`.** Invariants that break most often:
+Full specification (per-task model, 5-layer defense, loop-marker and per-session marker scoping): [`docs/reference/multi-session-worktree.md`](docs/reference/multi-session-worktree.md). **Read it before touching `worktree.py`, `loop_marker.py` or `worktree_gate.py`.** Invariants that break most often:
 - There is exactly one reader, `worktree.worktree_enabled(base)`, and exactly one writer, `cli._apply_worktree_enabled`. A true→false flip is refused while a task worktree, stash or loop marker is live.
 - Flag ON: `task-create/preflight/refresh/land` on `hm/<slug>`. `/hm:wrapup` lands exactly one squash commit. Flag OFF (an `execute-<uuid>` worktree left by the retired `/hm:loop`): the 5-layer defense stays active.
 - `[finalize] stash-pop conflict`: never recommend `git stash drop` without first showing `git stash show -p <ref>`. Recover with `git reflog --all | grep "wip(execute)"` → cherry-pick.
@@ -264,17 +255,12 @@ Full specification (per-task model, 5-layer defense, loop-marker and per-session
 
 ## World model (Maker) (SPEC-world-model-name + SPEC-world-model-followups + SPEC-maker-front-door-improvements)
 
-Maker (`templates/skills/world-model/SKILL.md.j2`, rendered at `skills/<handle>/`) is the one front door to the intent layer, project knowledge and task state. Full text: [`docs/reference/world-model.md`](docs/reference/world-model.md). Invariants that break most often:
-- **Only entrance.** `intent-layer` / `project-knowledge` stay `disable-model-invocation: true` (Codex: `openai.yaml` `allow_implicit_invocation: false`); Maker Reads their SKILL.md before any write. Never make them model-invocable again or add another self-triggering entrance.
-- `hm world_model digest` stays ≤ 1,500 bytes and **always exits 0**. A new field must fit the trim order (`recent` → intents → tasks → timing → `latest_artifact`); `other_session` and `interrupted` are never dropped.
-- `restore_pipeline` is an `.hm-autopilot*` marker field — every reader must accept it (the Python module stays; see world-model.md).
+Maker (`templates/skills/world-model/SKILL.md.j2`, rendered at `skills/<handle>/`) is the one front door to project knowledge and task state. Full text: [`docs/reference/world-model.md`](docs/reference/world-model.md). Invariants that break most often:
+- **Only entrance.** `project-knowledge` stays `disable-model-invocation: true` (Codex: `openai.yaml` `allow_implicit_invocation: false`); Maker Reads its SKILL.md before any write. Never make it model-invocable again or add another self-triggering entrance.
+- `hm world_model digest` stays ≤ 1,500 bytes and **always exits 0**. A new field must fit the trim order (`recent` → tasks → timing → `latest_artifact`); `other_session` and `interrupted` are never dropped.
 - Always-loaded pointers: `## World model` ≤ 400 chars, `## Project knowledge` ≤ 300 chars per variant; Maker SKILL.md ≤ 4,689 chars.
 - Maker `allowed-tools` stays scoped to `hm world_model:*` (plus `tail`/`grep`/`printf`); its autopilot grant and step left with autopilot (SPEC-retired-text IRR-001). Never widen to `hm *` or `uv run:*`; the digest chain uses no `{ …; }` group, because a permission matcher that splits on `|`/`||` would see a piece starting with `{`.
 - **No `!` injection** on any target: the digest is Maker's first Bash step (SPEC-maker-digest-bash-step). An injected command is checked against the skill's `allowed-tools` only, which Claude Code ignores for a repository skill when `CLAUDE_CODE_IGNORE_PERSISTED_TRUST` is set (cloud containers, `--trust-workspace false`, untrusted VS Code folders): 0 turns. The Claude command holds **no shell variable**: session id from the host's `${CLAUDE_SESSION_ID}`, home prefix as `~` (never `$HM_SESSION_ID` or `$HOME`), or the grant never matches. Check both trust states with `INTEGRATION=1 uv run pytest tests/integration/test_boundary_maker_default_permissions.py`.
-
-## Second Brain 승급 파이프라인 (PLAN-second-brain-promotion)
-
-Local `.claude/memory/` feeds a promotion pipeline into the Obsidian Second Brain. Wrapup Step 5.6 must evaluate every time; only entries that pass the "cross-project durable?" check are promoted, via `second_brain promote` (idempotent). The vault is a separate repo. Full text: [`docs/reference/second-brain-promotion.md`](docs/reference/second-brain-promotion.md).
 
 ## Autoloop 빌드 중 모호함 발생 시
 1. TECH_SPEC.md Section 4 의 phase task 우선

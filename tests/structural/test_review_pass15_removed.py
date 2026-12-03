@@ -6,8 +6,8 @@ path of every review round while nothing else ran, and it dropped 5 of 261 findi
 
 Three things this file must NOT assert, because removing them would be a different and
 wrong change:
-  * the `code-verifier` **agent** — still rendered, still live for cross-model PIDA
-    mode B at Step 3.7. Only the mode A *dispatch* from the review stage is gone.
+  * the `code-verifier` **agent** — it stayed for cross-model PIDA mode B until SPEC-hm-diet
+    retired the second opinion and the agent with it.
   * `#### Pass 1` / `#### Pass 2` — the two-pass redaction structure is untouched.
   * the string "Pass 1.5" in prose — the removal notices deliberately name it, so a
     bare substring check would fail on the very text that documents the removal. The
@@ -100,10 +100,3 @@ def test_pass2_consumes_the_raw_pass1_findings() -> None:
         assert not re.search(r"`kept`\s+as the input to Pass 2", text), (
             f"{name}: Pass 2 still consumes the removed verifier's `kept` output"
         )
-
-
-def test_the_code_verifier_agent_survives_for_mode_b() -> None:
-    """Scope guard — ADR-001 removed a dispatch, not the agent."""
-    body = (_render_root() / ".claude" / "agents" / "code-verifier.md").read_text(encoding="utf-8")
-    assert "Mode B" in body
-    assert "assume mode B" in body, "the unlabelled-invocation default is not mode B"

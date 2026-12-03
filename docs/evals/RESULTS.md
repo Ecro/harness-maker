@@ -89,8 +89,6 @@ all       15/15    15/15          0.061     0.426       15    141
 ratio (CLI cost): 6.98    ratio (transcript price): 6.98
 pass rate: plain 15/15 (100%), hm 15/15 (100%)
 verdict: met — ratio 6.984 <= target 8 and hm pass rate >= plain
-record with:
-  uv run hm intent metric record hm_cost_ratio_small --value 6.984 --evidence 'bench hm-light-lane@569e17ef29ab harness 9bba5174cd88 model claude-sonnet-5-5: hm $0.426/run vs plain $0.061/run over 5 tasks x 3 runs (CLI-priced ratio 6.98, transcript-priced ratio 6.98); hidden-test pass plain 15/15, hm 15/15; verdict met'
 hm_cost_ratio_small=6.984
 ```
 

@@ -239,13 +239,15 @@ _ATOMIC_RATCHET: dict[str, int] = {
     # again with spec and wrapup after SPEC-hm-cost-p3's (BASELINE-DELTA-hm-cost-p3.md), and
     # again with spec after #46 folded SPEC-hm-cost-p4's (BASELINE-DELTA-hm-cost-p4.md), and
     # re-measured by SPEC-execute-report-short (+93: the three-line closing report).
-    "execute": 9103,
-    # research, spec and wrapup re-measured after #54 folded SPEC-ask-less' allowance
-    # (BASELINE-DELTA-ask-less.md, "Folded into the baseline from main"); spec again after #83
+    # SPEC-hm-diet: execute and wrapup re-measured after the second opinion, Second Brain and
+    # intent writes left (BASELINE-DELTA-hm-diet.md), with the fixture no longer enabling
+    # second-opinion models; research retired.
+    "execute": 8493,
+    # spec re-measured after #54 folded SPEC-ask-less' allowance
+    # (BASELINE-DELTA-ask-less.md, "Folded into the baseline from main") and again after #83
     # folded SPEC-spec-owner-boundary's (BASELINE-DELTA-spec-owner-boundary.md).
-    "research": 4810,
     "spec": 8350,
-    "wrapup": 5354,
+    "wrapup": 4685,
 }
 
 
@@ -284,26 +286,9 @@ _HEADING = re.compile(r"^#{2,6} .*$", re.M)
 _EXEC_LINE = re.compile(r"^\s*!.*$", re.M)
 
 
-#: What the ratchet's own fixtures enable (AC-013 of PLAN-token-efficiency-autopilot-ux-speed).
-#: The second-opinion dispatch partial renders BYTE-ZERO while `models` is empty, so a ratchet
-#: derived from a models-off render sets ceilings for a document this repo's own harness does not
-#: have: `review` +10,433 and `plan` +7,381 of prose live behind that flag, and every future edit to
-#: it would have been measured against a band that never saw it.
-#:
-#: Those two numbers are the ONLY correct pair, and they agree with the per-entry comments in
-#: `_ATOMIC_RATCHET` below and with `work-docs/BASELINE-DELTA-…`. An earlier revision of this
-#: docstring said +11,607 / +7,454 — an unpinned ad-hoc render that skipped `pin_install_ref`,
-#: whose `uv run --with <path>` strings differ in length per command. A.5 round 1 caught the two
-#: records disagreeing; a derivation recorded three times in three different values is
-#: `wrong-transparency-table-worse-than-none`, and ADR-011's carve-out is conditioned on the
-#: derivation being written down, so a self-contradicting record fails that condition outright.
-#:
-#: Known scope limit: `["codex"]` is ONE model, so `second_opinion_dispatch.md.j2`'s
-#: `{% if _models | length >= 2 %}` concurrency block and the antigravity transport partial are
-#: still outside every per-command band. AC-013 asks for `second_opinion` set, which this
-#: satisfies; the multi-model branch is the same "a band that never saw it" argument one level in,
-#: recorded rather than left silent (A.5 round 1, ADVISORY-2).
-_RATCHET_MODELS: list[Literal["codex", "antigravity"]] = ["codex"]
+#: SPEC-hm-diet retired the second opinion, so the ratchet fixtures no longer enable it
+#: (PLAN-token-efficiency-autopilot-ux-speed AC-013 is retired with it). `_render` keeps the
+#: parameter for the invariance tests that import it.
 
 
 def _render(
@@ -321,8 +306,9 @@ def _render(
     these render fixtures are module-scoped and are therefore set up before any
     function-scoped autouse fixture runs.
 
-    `second_opinion_models` DEFAULTS TO OFF on purpose. The ratchet fixtures below pass
-    `_RATCHET_MODELS`; `tests/structural/test_autopilot_gate_render.py` imports this helper for a
+    `second_opinion_models` DEFAULTS TO OFF on purpose (SPEC-hm-diet retired the feature; the
+    ratchet fixtures below no longer pass it); `tests/structural/test_autopilot_gate_render.py`
+    imports this helper for a
     byte-identity golden about the autopilot advance block, which is orthogonal to second-opinion
     surface, and flipping the shared default would have re-based that golden a third time for a
     fixture change rather than a template change.
@@ -359,7 +345,6 @@ def flag_on(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     return _render(
         feature_branch_workflow=True,
         tmp=tmp_path_factory.mktemp("on"),
-        second_opinion_models=_RATCHET_MODELS,
     )
 
 
@@ -368,7 +353,6 @@ def flag_off(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     return _render(
         feature_branch_workflow=False,
         tmp=tmp_path_factory.mktemp("off"),
-        second_opinion_models=_RATCHET_MODELS,
     )
 
 
@@ -453,58 +437,11 @@ def test_atomic_commands_within_budget(flag_on: dict[str, str], name: str) -> No
     assert floor <= size <= ceiling, f"{name}: {size} outside [{floor}, {ceiling}]{extra}"
 
 
-def test_ac_013_the_ratchet_render_carries_second_opinion(flag_on: dict[str, str]) -> None:
-    """AC-013: the fixture the ratchet measures must contain the second-opinion surface.
-
-    Bound to a construct that renders ONLY when `models` is non-empty — the invoker entrypoint the
-    dispatch recipes call — rather than to a character count, so the assertion cannot be satisfied
-    by a render that merely happens to be the right size.
-    """
-    assert _RATCHET_MODELS, "the ratchet is back to a models-off render; the ceilings do not apply"
-
-    for name in ("execute",):
-        assert "second_opinion_invoke" in flag_on[name], (
-            f"the ratchet's {name} fixture has no second-opinion dispatch, so its ceiling was "
-            "derived against a document this repo's harness does not render"
-        )
-
-
-def test_ac_013_the_models_delta_is_produced_by_configuration(
-    flag_on: dict[str, str], tmp_path: Path
-) -> None:
-    """The differential half: the delta comes from a second CONFIGURATION, not from a literal.
-
-    Same answers, `models` off, and the two stages that include the shared partial must shrink while
-    the other five stay byte-identical. That is what makes ADR-011's carve-out ("only `review` and
-    `spec`") a measurement rather than an assumption — and it fails loudly if the partial ever gets
-    included somewhere else, which is precisely when the other five ceilings would go stale.
-    """
-    off = _render(feature_branch_workflow=True, tmp=tmp_path, second_opinion_models=None)
-
-    assert set(off) == set(flag_on), "the two configurations rendered different command sets"
-
-    for name in ("execute",):
-        assert len(off[name]) < len(flag_on[name]), (
-            f"{name} did not grow when second-opinion models were enabled, so the flag renders "
-            "nothing and the re-derivation had no subject"
-        )
-        assert "second_opinion_invoke" not in off[name], (
-            f"{name} names the invoker with models off — the partial is not byte-zero when disabled"
-        )
-
-    unchanged = sorted(set(_ATOMIC_RATCHET) - {"execute"})
-    moved = [n for n in unchanged if off[n] != flag_on[n]]
-    assert moved == [], (
-        f"enabling second-opinion models moved {moved}, whose ceilings were NOT re-derived — "
-        "since 0.64.0 only execute's review step carries the second-opinion block"
-    )
-
-
 def test_the_atomic_table_covers_every_atomic_command(flag_on: dict[str, str]) -> None:
     """A command missing from the table is a command with no budget at all — the silent
     way this arm narrows. Meta commands are excluded by name, not by omission — and
     since the fused axis went (ADR-001) there is nothing else left to exclude."""
-    rendered_atomic = set(flag_on) - {"health", "help", "make", "metrics", "uninstall"}
+    rendered_atomic = set(flag_on) - {"make", "uninstall"}
     assert rendered_atomic == set(_ATOMIC_RATCHET), sorted(rendered_atomic ^ set(_ATOMIC_RATCHET))
 
 

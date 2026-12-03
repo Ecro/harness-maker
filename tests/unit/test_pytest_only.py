@@ -36,6 +36,6 @@ def test_ac_001_hm_check_reports_it_degraded(tmp_path: Path) -> None:
     root = init_project(tmp_path / "p")
     (root / "package.json").write_text("{}\n", encoding="utf-8")
     write_spec(root, [mech_ac("AC-001", test_ids=["test/a.test.js::a"])])
-    result = check.run(check.Options(slug="demo", root=root, red=True, offline=True))
+    result = check.run(check.Options(slug="demo", root=root, red=True))
     assert result["exit"] == check.EXIT_DEGRADED, result
     assert LIMIT in result["sections"]["ac"]["reason"]

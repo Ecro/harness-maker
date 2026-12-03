@@ -102,18 +102,11 @@ def test_rendered_claude_banner_keeps_slash_form() -> None:
 @pytest.mark.parametrize("locale", ["en", "ko", "ja"])
 def test_codex_guidance_uses_dollar_mentions(preset: Preset, locale: str) -> None:
     files = _rendered(preset, locale)
-    research = files[".agents/skills/hm-research/SKILL.md"]
-    assert "`$hm-research <topic> [--deep]" in research
-    assert "`$hm-spec` reads its output" in research
     assert "`$hm-execute <slug>` is the user's call" in files[".agents/skills/hm-spec/SKILL.md"]
     assert "`$hm-execute task-slug`" in files["AGENTS.md"]
     for path, body in files.items():
         if path == "AGENTS.md" or path.startswith(".agents/skills/"):
             assert "@hm-" not in body, path
-    help_body = files[".agents/skills/hm-help/SKILL.md"]
-    assert "`$hm-research`" in help_body
-    assert "`$intent-layer`" in help_body
-    assert "`$project-knowledge`" in help_body
 
 
 def test_preserves_executable_and_non_codex_content() -> None:
@@ -142,41 +135,28 @@ def test_recommendations_resolve_to_skills(preset: Preset, locale: str) -> None:
     # `loop.enabled: true` is inert since 0.64.0: the loop skills never render.
     files = _rendered(preset, locale, True)
     names = {p.split("/")[2] for p in files if p.startswith(".agents/skills/")}
-    core = {
-        "hm-research",
-        "hm-spec",
-        "hm-execute",
-        "hm-wrapup",
-        "hm-help",
-    }
+    core = {"hm-spec", "hm-execute", "hm-wrapup"}  # SPEC-hm-diet retired hm-research, hm-help
     assert core <= names
     assert "hm-loop" not in names
-    assert not {"hm-review", "hm-verify"} & names
+    assert not {"hm-review", "hm-verify", "hm-research", "hm-help"} & names
     assert "hm-plan" not in names
     for path, body in files.items():
         if path.startswith(".agents/skills/hm-"):
             for line in _next_lines(body):
                 for name in re.findall(r"(?:\$hm-|@hm-|/hm:)([a-z][a-z-]+)", line):
                     assert f"hm-{name}" in names, (path, line)
-    help_body = files[".agents/skills/hm-help/SKILL.md"]
-    advertised = {
-        f"hm-{name}" for name in re.findall(r"`(?:\$hm-|@hm-|/hm:)([a-z][a-z-]+)`", help_body)
-    }
-    plugin_skills = {p.name for p in (Path(__file__).resolve().parents[2] / "skills").iterdir()}
-    assert core <= advertised
-    assert advertised <= names | plugin_skills
 
 
 def test_update_repairs_guidance(tmp_path: Path) -> None:
     blueprint = synthesize(ProjectProfile(), InterviewAnswers(targets=[Target.CODEX]))
     target = tmp_path / ".claude"
     render(blueprint, target, freeze_time=DEFAULT_FREEZE_TIME)
-    rel = Path(".agents/skills/hm-research/SKILL.md")
+    rel = Path(".agents/skills/hm-spec/SKILL.md")
     path = tmp_path / rel
     old = path.read_text().replace("$hm-", "@hm-")
-    old = old.replace("`@hm-spec` reads", "`/hm:spec` reads")
-    assert "`@hm-research <topic> [--deep]" in old
-    assert "`/hm:spec` reads" in old
+    old = old.replace("`@hm-execute <slug>` is", "`/hm:execute <slug>` is")
+    assert "`@hm-spec" in old
+    assert "`/hm:execute <slug>` is" in old
     marker = "<!-- @hm:user:extensions -->"
     agents_path = tmp_path / "AGENTS.md"
     extension = "\nKeep my literal /hm:spec and @hm-spec.\n"
@@ -190,8 +170,8 @@ def test_update_repairs_guidance(tmp_path: Path) -> None:
         merge_reports={},
     )
     result = path.read_text()
-    assert "`$hm-research <topic> [--deep]" in result
-    assert "`$hm-spec` reads" in result
+    assert "`@hm-" not in result
+    assert "`$hm-execute <slug>` is" in result
     agents_result = agents_path.read_text()
     assert extension in agents_result
     render(

@@ -59,7 +59,7 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 def _base(root: Path) -> Path:
     # One resolver for every ledger: a linked worktree or nested repo must not grow its own copy.
-    from harness_maker.second_opinion_invoke import resolve_base_root
+    from harness_maker.git_root import resolve_base_root
 
     return resolve_base_root(Path(root).resolve())
 

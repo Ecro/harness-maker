@@ -263,7 +263,7 @@ def test_the_subcommand_population_is_plausible() -> None:
     """A discovery test that discovers nothing is a green light over a blind spot."""
     names = _shipped_subcommands()
     assert len(names) >= 25, f"only {len(names)} subcommands discovered — parsing broke: {names}"
-    for expected in ("worktree", "autopilot", "wrapup_land"):
+    for expected in ("worktree", "spec_machine", "wrapup_land"):  # autopilot: SPEC-hm-diet
         assert expected in names, f"{expected} vanished from `hm --help`"
 
 

@@ -13,7 +13,7 @@ All rows go to `<base>/.claude/observability/review_effect.jsonl` (local, gitign
 | Event | Written by | When |
 |---|---|---|
 | `review` | `wrapup_land` | Once per landed task, keyed `(slug, commit)`. It reads the latest `work-docs/REVIEW-<slug>-<YYYY-MM-DD>.md` `## Findings` table |
-| `escape` | `hm review_effect escape` | From `/hm:metrics` Step 1.4, one verdict per remediation commit |
+| `escape` | `hm review_effect escape` | Run by hand, one verdict per remediation commit (`hm:metrics` Step 1.4 ran it until SPEC-hm-diet retired that command) |
 | `recall` | `hm review_effect score --record` | One seeded audit (below) |
 
 A `review` row's `status` is one of four values:

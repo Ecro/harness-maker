@@ -85,7 +85,9 @@ def test_synthesize_codex_target_emits_skill_paths(tmp_path: Path) -> None:
     # 0.64.0 (SPEC-hm-overhaul-p1): 6 base skills (six retired; second-opinion-gate only with
     # `second_opinion.models`), 4 stage skills, no loop skills; + help + the world-model router.
     # SPEC-opus55-stale-cuts: 6 → 5 base skills (worktree-isolator retired).
-    expected = 5 + 4 + 1 + 1
+    # SPEC-hm-diet: 5 → 1 base skill (project-knowledge; intent-layer and the rubric skills
+    # retired), 4 → 3 stage skills (research retired), and no help skill.
+    expected = 1 + 3 + 1
     assert len(skill_paths) == expected, (
         f"Expected {expected} .agents/skills/ entries, got {len(skill_paths)}"
     )

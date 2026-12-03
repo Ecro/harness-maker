@@ -1,5 +1,7 @@
 # Second Brain 승급 파이프라인 (PLAN-second-brain-promotion)
 
+> **Retired by SPEC-hm-diet (2026-12).** The feature below no longer ships; this file is kept as the historical record.
+>
 > Relocated verbatim from `CLAUDE.md` on 2026-09-30 (SPEC-top-issues-2026-09). CLAUDE.md keeps a
 > short summary and a link here; this file is the recorded *why*.
 

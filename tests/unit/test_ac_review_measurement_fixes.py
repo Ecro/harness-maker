@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from harness_maker import check, command_registry, review_effect
 from tests._overhaul_p1_ref import HEAD_SRC, REPO_ROOT, init_project, run_make
@@ -19,7 +18,6 @@ GOLDEN: dict[str, list[dict[str, Any]]] = json.loads(
 _ARGS = ("--autoloop", "--targets", "claude-code,codex", "--locale", "en")
 EXECUTE = (".claude/commands/hm/execute.md", ".agents/skills/hm-execute/SKILL.md")
 CODE_REVIEWER = (".claude/agents/code-reviewer.md", ".codex/agents/code-reviewer.toml")
-SO_SKILL = ".claude/skills/second-opinion-gate/SKILL.md"
 
 
 def _ids(ac: str) -> list[str]:
@@ -106,25 +104,7 @@ def test_ac_007_code_reviewer_can_mark_pre_existing(renders: list[Path]) -> None
             assert "pre-existing" in (project / rel).read_text("utf-8")
 
 
-@pytest.fixture(scope="module")
-def rendered_second_opinion_skill(tmp_path_factory: pytest.TempPathFactory) -> str:
-    """The skill renders only with `second_opinion.models` set, so turn it on and `--update`."""
-    base = tmp_path_factory.mktemp("rmf-so")
-    project = init_project(base / "proj")
-    home = base / "home"
-    proc = run_make(project, (*_ARGS, "--preset", "Side"), src=HEAD_SRC, home=home)
-    assert proc.returncode == 0, proc.stderr[-2000:]
-    cfg = project / ".claude" / "harness.yaml"
-    _, front, body = cfg.read_text("utf-8").split("---\n", 2)
-    data = yaml.safe_load(body)
-    data.setdefault("second_opinion", {})["models"] = ["codex"]
-    cfg.write_text(f"---\n{front}---\n{yaml.safe_dump(data, sort_keys=False)}", encoding="utf-8")
-    proc = run_make(project, ("--update",), src=HEAD_SRC, home=home)
-    assert proc.returncode == 0, proc.stderr[-2000:]
-    return (project / SO_SKILL).read_text("utf-8")
-
-
-def test_ac_008_two_pass_review_is_gone(rendered_second_opinion_skill: str) -> None:
+def test_ac_008_two_pass_review_is_gone() -> None:
+    # The rendered second-opinion-gate skill was checked too until SPEC-hm-diet retired it.
     assert importlib.util.find_spec("harness_maker.two_pass_review") is None
     assert "two_pass_review" not in command_registry.MODULES
-    assert "two_pass_review" not in rendered_second_opinion_skill

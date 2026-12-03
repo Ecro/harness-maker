@@ -41,19 +41,14 @@ def in_claude_session(monkeypatch: pytest.MonkeyPatch) -> None:
 # ── the tri-state ───────────────────────────────────────────────────────────
 
 
-def test_argument_absent_emits_probe_wired_not_live(
-    tmp_path: Path, in_claude_session: None
-) -> None:
-    """`session_id=None` means the caller never wired the probe — a stale render."""
+def test_argument_absent_emits_neither_signal(tmp_path: Path, in_claude_session: None) -> None:
+    """`session_id=None`: nothing passes the id since SPEC-hm-diet retired /hm:health, so the
+    old `probe_wired` self-accusation had a remedy no one could meet; unknown stays silent."""
     _write_min_harness(tmp_path)
     signals = _dim_guardrails(tmp_path).signals
 
-    wired = _find(signals, _WIRED)
-    assert wired is not None, "an unwired caller must self-accuse, never go silent"
-    assert not wired.passed
-    assert wired.weight == 0, "a <=45 weight moves this dimension by zero; declare the truth"
-    assert not wired.hard_gate, "a stale render must not floor the dimension"
-    assert _find(signals, _LIVE) is None, "live and probe_wired are mutually exclusive"
+    assert _find(signals, _WIRED) is None
+    assert _find(signals, _LIVE) is None
 
 
 def test_argument_empty_is_genuine_degradation_and_hard_gates(
@@ -86,8 +81,7 @@ def test_none_and_empty_are_different_states(tmp_path: Path, in_claude_session: 
     absent = {s.id for s in _dim_guardrails(tmp_path).signals}
     empty = {s.id for s in _dim_guardrails(tmp_path, session_id="").signals}
     assert absent != empty
-    assert _WIRED in absent
-    assert _WIRED not in empty
+    assert _WIRED not in absent | empty  # absent reads as unknown, not as a finding
     assert _LIVE in empty
     assert _LIVE not in absent
 
@@ -143,17 +137,7 @@ def test_genuine_degradation_still_floors_the_dimension(
     assert _dim_guardrails(tmp_path, session_id="").score == 0
 
 
-# ── ADR-004's remediation channel is `action`-gated at improvement.py:102 ────
-
-
-def test_probe_wired_carries_a_non_null_action(tmp_path: Path, in_claude_session: None) -> None:
-    """`improvement.py:102` drops any signal with `action is None` before priority is
-    ever computed, so a null action silently deletes the only remedy channel ADR-004 has."""
-    _write_min_harness(tmp_path)
-    wired = _find(_dim_guardrails(tmp_path).signals, _WIRED)
-    assert wired is not None
-    assert wired.action, "a null action removes this signal from /hm:ai-readiness entirely"
-    assert "--update" in wired.action, "the remedy must name the re-render"
+# (ADR-004's probe_wired remediation tests left with that signal in SPEC-hm-diet.)
 
 
 # ── the call chain: compute_readiness must actually accept and forward it ────
@@ -166,9 +150,9 @@ def test_compute_readiness_threads_the_argument(tmp_path: Path, in_claude_sessio
 
     unwired_ids = {s.id for s in unwired.dimensions["guardrails"].signals}
     wired_ids = {s.id for s in wired.dimensions["guardrails"].signals}
-    assert _WIRED in unwired_ids
+    assert _LIVE not in unwired_ids
     assert _LIVE in wired_ids
-    assert _WIRED not in wired_ids
+    assert _WIRED not in unwired_ids | wired_ids
 
 
 def test_run_structural_threads_the_argument(tmp_path: Path, in_claude_session: None) -> None:
@@ -183,21 +167,9 @@ def test_run_structural_threads_the_argument(tmp_path: Path, in_claude_session: 
     unwired = run_structural(tmp_path, preset=Preset.PRODUCTION)
     wired = run_structural(tmp_path, preset=Preset.PRODUCTION, session_id="abc123")
 
-    assert any(s.endswith(f":{_WIRED}") for s in unwired["signals_failed"])
+    assert not any(s.endswith(f":{_WIRED}") for s in unwired["signals_failed"])
     assert not any(s.endswith(f":{_WIRED}") for s in wired["signals_failed"])
     assert not any(s.endswith(f":{_LIVE}") for s in wired["signals_failed"])
-
-
-def test_probe_wired_reaches_ai_readiness_actions(tmp_path: Path, in_claude_session: None) -> None:
-    """ADR-004's stated second channel, asserted end to end rather than assumed."""
-    from harness_maker.ai_readiness import run_ai_readiness
-
-    _write_min_harness(tmp_path)
-    result = run_ai_readiness(tmp_path, preset=Preset.PRODUCTION, skip_llm=True)
-    item = next((a for a in result.actions if a.source == f"layer1:{_WIRED}"), None)
-    assert item is not None, "weight-0 must not mean absent from the action list"
-    assert item.priority == "P2"
-    assert "--update" in item.suggestion
 
 
 def test_run_ai_readiness_threads_the_argument(tmp_path: Path, in_claude_session: None) -> None:

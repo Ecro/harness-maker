@@ -9,10 +9,7 @@ is run against that tree by `tests/fixtures/light_lane_s3a/capture_e7dd6648.py.t
 
 from __future__ import annotations
 
-import contextlib
 import copy
-import io
-import json
 import os
 import subprocess
 from dataclasses import dataclass
@@ -288,106 +285,13 @@ def mark_fresh(checkout: Path, *, writer: str | None = "run") -> None:
     verification_cache.mark_passed(key, project_root=str(checkout), writer=writer)
 
 
+# (The AC-004 boundary builder and its case domain ran autopilot_caps; they left with it in
+# SPEC-hm-diet.)
+
+
 def change_tree(checkout: Path) -> None:
     """Edit a tracked source file, which moves `compute_relevant_skip_key`."""
     (checkout / "src" / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
-
-
-def build(root: Path, case: Case) -> list[str]:
-    """Build the fixture for `case` under `root`; return the boundary argv."""
-    from harness_maker import autopilot, autopilot_ledger
-    from harness_maker.models import AtomicStage
-
-    init_repo(root)
-    created = datetime.now(UTC) - timedelta(minutes=10)
-    write_spec(root, case.lane)
-    write_record(root, case.record, marker_created=created)
-    pipeline = [AtomicStage(s) for s in {**PIPELINES, **EXTRA_PIPELINES}[case.pipeline]]
-    autopilot.write(root, level=case.level, pipeline=pipeline, now=created.isoformat())  # type: ignore[arg-type]
-    if case.pipeline == "narrowed_review":
-        autopilot.narrow(root, until="review", session_id=None)
-    autopilot_ledger.append_event(root, event="advance_authorized", fields={"to": case.current})
-    mark_fresh(root)
-    if case.record == "tree_changed":
-        change_tree(root)
-    argv = ["boundary", "--root", str(root), "--current", case.current]
-    if case.slug:
-        argv += ["--slug", SLUG]
-    if case.gate is not None:
-        argv += ["--judgment-gate", case.gate]
-    return argv
-
-
-def _masked(row: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
-    return {k: v for k, v in row.items() if k not in keys}
-
-
-def observe(root: Path, argv: list[str]) -> dict[str, Any]:
-    """Run the boundary once; return its JSON, the ledger rows and the marker, masked."""
-    from harness_maker import autopilot, autopilot_caps, autopilot_ledger
-
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        autopilot_caps.main(argv)
-    out = json.loads(buf.getvalue().strip().splitlines()[-1])
-    ledger = autopilot_ledger.ledger_path(root)
-    rows = [
-        _masked(json.loads(line), MASKED_ROW_KEYS)
-        for line in (ledger.read_text(encoding="utf-8").splitlines() if ledger.is_file() else [])
-        if line.strip()
-    ]
-    path = autopilot.marker_path(root, session_id=None)
-    marker = (
-        _masked(json.loads(path.read_text(encoding="utf-8")), MASKED_MARKER_KEYS)
-        if path.is_file()
-        else None
-    )
-    return {"json": out, "rows": rows, "marker": marker}
-
-
-#: AC-004's (lane, record) pairs; the last one is fixed to the review/verify stages.
-AC004_PAIRS: tuple[tuple[str, str], ...] = (
-    ("full", "none"),
-    ("full", "passed"),
-    ("absent", "passed"),
-    ("Light", "passed"),
-    ("unparseable", "passed"),
-    ("none", "passed"),
-    ("untrusted", "passed"),
-    ("light", "none"),
-    ("light", "failed"),
-    ("light", "real_newest"),
-)
-LEVELS = ("auto_safe", "auto_full")
-GATES: tuple[str | None, ...] = (None, "clear", "pending", "blocked")
-
-
-def _stages(pipeline: str) -> tuple[str, ...]:
-    if pipeline == "narrowed_review":
-        return DEFAULT_PIPELINE[: DEFAULT_PIPELINE.index("review") + 1]
-    return PIPELINES[pipeline]
-
-
-def ac004_cases() -> list[Case]:
-    """AC-004's input domain, in a fixed order."""
-    cases: list[Case] = []
-    for lane, record in AC004_PAIRS:
-        for pipeline in PIPELINES:
-            for current in _stages(pipeline):
-                for level in LEVELS:
-                    for gate in GATES:
-                        cases.append(Case(lane, record, current, level, gate, pipeline))
-    for pipeline in PIPELINES:
-        for current in ("review", "verify"):
-            if current not in _stages(pipeline):
-                continue
-            for level in LEVELS:
-                for gate in GATES:
-                    cases.append(Case("light", "passed", current, level, gate, pipeline))
-    # No slug on an otherwise passing light check: the skip needs a slug.
-    for level in LEVELS:
-        cases.append(Case("light", "passed", "execute", level, None, "default", slug=False))
-    return cases
 
 
 def isolate_env(home: Path) -> dict[str, str | None]:
@@ -426,22 +330,3 @@ def build_digest(root: Path, lane: str, record: str, fresh: bool) -> None:
     mark_fresh(root)
     if not fresh:
         change_tree(root)
-
-
-#: Cases whose whole e7dd6648 observation is kept in the golden, not only its hash: every
-#: execute case (where the skip acts) and verify's default-pipeline auto_full boundary, which
-#: is AC-003's merge_gate oracle.
-FULL_OBSERVATION_STAGES = ("execute",)
-VERIFY_ORACLE_KEY = "light+passed/verify/auto_full/absent/default"
-
-
-def keeps_observation(case: Case) -> bool:
-    return case.current in FULL_OBSERVATION_STAGES or case.key == VERIFY_ORACLE_KEY
-
-
-def observation_sha(obs: dict[str, Any]) -> str:
-    """The canonical hash AC-004 compares: sorted keys, no whitespace."""
-    import hashlib
-
-    canon = json.dumps(obs, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(canon.encode()).hexdigest()

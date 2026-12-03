@@ -74,7 +74,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from harness_maker import command_registry
-from harness_maker.second_opinion_invoke import resolve_base_root
+from harness_maker.git_root import resolve_base_root
 
 DEFAULT_OBSERVABILITY_DIR = Path(".claude/observability")
 LEDGER_FILENAME = "stage-agents.jsonl"

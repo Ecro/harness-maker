@@ -195,14 +195,4 @@ def test_gate_passes_canonical_and_prose() -> None:
     assert not _executable_broken_lines(good)
 
 
-# --- source-grep: runtime remediation strings must not prescribe the bare console form (W3) ---
-
-
-@pytest.mark.parametrize("module", ["autopilot_caps.py"])
-def test_no_bare_console_remediation_in_runtime_source(module: str) -> None:
-    src = Path(__file__).parents[2] / "src" / "harness_maker" / module
-    text = src.read_text(encoding="utf-8")
-    assert not _CONSOLE.search(text), (
-        f"{module}: a user-facing runtime string prescribes the bare `harness-maker "
-        f"<subcmd>` form, which fails on consumer plugin-cache installs (W3)"
-    )
+# (The W3 source-grep over autopilot_caps.py left with that module in SPEC-hm-diet.)

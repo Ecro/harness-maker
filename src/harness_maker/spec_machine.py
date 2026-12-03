@@ -2733,7 +2733,7 @@ def _spec_lock_path(yaml_path: Path) -> Path:
     working git and this process would take DIFFERENT lock files and neither would know.
     That is IRR-003's stated failure, so this refuses rather than guessing.
     """
-    from harness_maker.second_opinion_invoke import resolve_base_root
+    from harness_maker.git_root import resolve_base_root
 
     base = resolve_base_root(yaml_path.parent)
     if (base / ".git").exists():
@@ -2775,7 +2775,7 @@ def _md_lane(yaml_path: Path) -> str | None:
 
 def approve(yaml_path: Path, *, exempt: bool = False) -> SpecApproval:
     """Stamp the SPEC. The identity is read at the BASE root, like objective approval."""
-    from harness_maker.second_opinion_invoke import resolve_base_root
+    from harness_maker.git_root import resolve_base_root
 
     with _spec_write_lock(yaml_path):
         model = load(yaml_path)

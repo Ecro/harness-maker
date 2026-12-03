@@ -17,7 +17,7 @@ from tests._overhaul_p1_ref import HEAD_SRC, init_project, ref_root, run_make
 BASE_SHA = "9a0788a1"
 PRESETS = ("Side", "Production")
 RUNTIMES = ("claude", "codex")
-STAGES = ("research", "spec", "execute", "wrapup")
+STAGES = ("spec", "execute", "wrapup")  # SPEC-hm-diet retired research
 TOOL = {"claude": "`AskUserQuestion`", "codex": "`request_user_input`"}
 _ARGS = ("--autoloop", "--targets", "claude-code,codex", "--locale", "en")
 
@@ -175,11 +175,14 @@ def test_ac_008_fewer_tool_mentions(runtime: str, rendered: Renders) -> None:
     head, base = rendered("Side", "head"), rendered("Side", "base")
 
     def count(root: Path, name: str) -> int:
-        return _read(root, runtime, name).count(TOOL[runtime])
+        path = root / _PATHS[runtime][name]
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""  # retired: none
+        return text.count(TOOL[runtime])
 
     assert count(head, "spec") == count(base, "spec") - 1
-    for name in ("wrapup", "research", "execute"):
-        assert count(head, name) == count(base, name), name
+    assert count(head, "execute") == count(base, "execute")
+    # SPEC-hm-diet retired the intent close question in wrapup.
+    assert count(head, "wrapup") <= count(base, "wrapup")
     # SPEC-maker-resume-no-ask dropped Resume's "ask once first" mention.
     assert count(head, "maker") <= count(base, "maker")
     assert count(head, "intent") <= count(base, "intent")

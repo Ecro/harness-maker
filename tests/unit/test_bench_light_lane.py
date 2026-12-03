@@ -19,7 +19,6 @@ import json
 import os
 import random
 import re
-import shlex
 import shutil
 import signal
 import subprocess
@@ -34,7 +33,7 @@ from typing import Any
 import pytest
 import yaml
 
-from harness_maker import economics, intent
+from harness_maker import economics
 from harness_maker.economics import TokenUsage, TurnRecord
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -635,27 +634,11 @@ def test_unpriced_runs_stay_out_of_the_cost_mean_and_never_make_a_free_arm(
 # --- AC-007 -----------------------------------------------------------------------------------
 
 
-def test_record_command_parses(bench: ModuleType) -> None:
-    summary = bench.summarize(_rows("plain", 0.10) + _rows("hm", 0.40))
-    lines = bench.render_report(summary).splitlines()
-    record = next(line for line in lines if "intent metric record" in line)
-    tokens = shlex.split(record)
-    ns = intent._parser().parse_args(tokens[tokens.index("intent") + 1 :])
-    assert (ns.cmd, ns.verb, ns.id) == ("metric", "record", "hm_cost_ratio_small")
-    assert ns.value == summary["ratio"] == 4.0
-    for part in ("b1", "h1", "claude-sonnet-5-5", "plain 6/6", "hm 6/6", "met"):
-        assert part in ns.evidence
-    assert lines[-1] == "hm_cost_ratio_small=4.000"
-    assert tokens[tokens.index("--value") + 1] == "4.000"
-
-
 def test_the_recorded_value_is_the_number_the_verdict_used(bench: ModuleType) -> None:
     rows = _rows("plain", 0.10) + _rows("hm", 0.70, transcript=0.82)
     summary = bench.summarize(rows)
     assert summary["verdict"] == "missed"
     lines = bench.render_report(summary).splitlines()
-    tokens = shlex.split(next(line for line in lines if "intent metric record" in line))
-    assert tokens[tokens.index("--value") + 1] == "8.200"
     assert lines[-1] == "hm_cost_ratio_small=8.200"
 
 
@@ -669,14 +652,11 @@ def test_suspect_and_no_data_record_nothing(bench: ModuleType, extra: dict[str, 
     summary = bench.summarize(rows)
     assert summary["verdict"] in ("suspect", "no_data")
     lines = bench.render_report(summary).splitlines()
-    assert not any("intent metric record" in line for line in lines)
     assert lines[-1] == "hm_cost_ratio_small=n/a"
-    assert bench.record_argv(summary) is None
 
 
 def test_no_ratio_prints_no_record_command(bench: ModuleType) -> None:
     lines = bench.render_report(bench.summarize(_rows("plain", 0.10))).splitlines()
-    assert not any("intent metric record" in line for line in lines)
     assert lines[-1] == "hm_cost_ratio_small=n/a"
 
 
@@ -765,7 +745,6 @@ def test_report_reprints_without_a_model(bench_run: dict[str, Any], tmp_path: Pa
     assert proc.returncode == 0, proc.stderr
     summary = json.loads(proc.stdout)
     assert (summary["ratio"], summary["verdict"]) == (4.0, "met")
-    assert summary["record_argv"][:4] == ["hm", "intent", "metric", "record"]
 
 
 # --- AC-011 -----------------------------------------------------------------------------------
@@ -1854,7 +1833,6 @@ def test_intent_metric_ignores_tier_two_rows(bench: ModuleType, case: int) -> No
     alone, mixed = bench.summarize(rows), bench.summarize(_tier_two(rows))
     for key in ("ratio", "verdict", "tasks", "runs_per_cell"):
         assert mixed[key] == alone[key]
-    assert bench.record_argv(mixed) == bench.record_argv(alone)
     assert bench.render_report(mixed) == bench.render_report(alone)
     assert _metric_block(bench.report_text(_tier_two(rows))) == bench.render_report(alone)
 

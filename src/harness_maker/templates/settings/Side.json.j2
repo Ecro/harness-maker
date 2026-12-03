@@ -1,22 +1,17 @@
 {#- See settings/Production.json.j2's header for the full rationale. In short:
     Claude Code reads project hooks ONLY from settings files — a plain project's
     `.claude/hooks/hooks.json` is never loaded (that path is for a PLUGIN bundle).
-    Stage 1 (non-blocking) + Stage 3 (PreToolUse BLOCKING gates: permission_gate,
-    worktree_gate, spec_gate) are shipped; Stage 2's Stop gates are retired
-    (SPEC-retired-wiring), and Stop keeps only `worktree span-end`. spec_gate uses `Write|Edit|MultiEdit`; every PreToolUse blocking gate
-    carries `"timeout": 10`; permission_gate is `--subordinate-to-deny-dangerous` (ADR-007).
+    Shipped: the PreToolUse blocking gates worktree_gate and (strictness block) spec_gate,
+    Stop's `worktree span-end` (its `end` row is how Maker tells a cut-off task) and
+    SessionStart's sessionid_envfile. SPEC-hm-diet retired permission_gate and the
+    PreCompact `span-end` hooks. spec_gate uses `Write|Edit|MultiEdit`; every
+    PreToolUse blocking gate carries `"timeout": 10`.
     `sessionstart_drift` is excluded because the plugin bundle already fires it (ADR-010).
 -#}
 {
-  "permissions": {"allow": ["Read", "Bash(uv run --no-project --with {{ harness_maker_src_path }} python -m harness_maker.*)", "Bash(uv run --no-project --with {{ harness_maker_src_path }} hm *)", "Bash(uv run pytest:*)", "Bash(uv run ruff:*)", "Bash(uv run mypy:*)", "Bash(pytest:*)"{% if config.second_opinion and config.second_opinion.models %}, "Bash(uv run --no-project --with {{ harness_maker_src_path }} hm second_opinion_invoke:*)"{% endif %}{% if config.second_opinion and 'codex' in config.second_opinion.models %}, "Bash(codex exec:*)"{% endif %}{% if config.second_opinion and 'antigravity' in config.second_opinion.models %}, "Bash(agy --sandbox --print:*)"{% endif %}], "deny": {% if config.permissions.deny_dangerous %}["Bash(rm:*)", "Edit(/etc/**)", "Edit(~/.ssh/**)", "Edit(~/.aws/**)"]{% else %}[]{% endif %}},
+  "permissions": {"allow": ["Read", "Bash(uv run --no-project --with {{ harness_maker_src_path }} python -m harness_maker.*)", "Bash(uv run --no-project --with {{ harness_maker_src_path }} hm *)", "Bash(uv run pytest:*)", "Bash(uv run ruff:*)", "Bash(uv run mypy:*)", "Bash(pytest:*)"], "deny": {% if config.permissions.deny_dangerous %}["Bash(rm:*)", "Edit(/etc/**)", "Edit(~/.ssh/**)", "Edit(~/.aws/**)"]{% else %}[]{% endif %}},
   "hooks": {
     "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {"type": "command", "command": "uv run --no-project --with \"{{ harness_maker_src_path }}\" python -m harness_maker.gates.permission_gate --subordinate-to-deny-dangerous", "timeout": 10}
-        ]
-      },
       {
         "matcher": "Write|Edit|MultiEdit",
         "hooks": [
@@ -32,20 +27,6 @@
     ],
     "Stop": [
       {
-        "hooks": [
-          {"type": "command", "command": "uv run --no-project --with \"{{ harness_maker_src_path }}\" python -m harness_maker.worktree span-end", "timeout": 10}
-        ]
-      }
-    ],
-    "PreCompact": [
-      {
-        "matcher": "auto",
-        "hooks": [
-          {"type": "command", "command": "uv run --no-project --with \"{{ harness_maker_src_path }}\" python -m harness_maker.worktree span-end", "timeout": 10}
-        ]
-      },
-      {
-        "matcher": "manual",
         "hooks": [
           {"type": "command", "command": "uv run --no-project --with \"{{ harness_maker_src_path }}\" python -m harness_maker.worktree span-end", "timeout": 10}
         ]

@@ -236,7 +236,8 @@ def test_ac001_cursor_only_paths_absent() -> None:
         render._render_hooks_json_merged,
     ):
         removed[f"flat schema in render.{fn.__name__}"] = '"flat"' in inspect.getsource(fn)
-    for rel in ("commands/hm/help.en.md.j2", "commands/hm/help.ko.md.j2", "commands/hm/make.md.j2"):
+    # The help templates left with /hm:help in SPEC-hm-diet.
+    for rel in ("commands/hm/make.md.j2",):
         removed[f"cursor branch in {rel}"] = "cursor" in (TEMPLATES / rel).read_text().lower()
     plugin_make = (REPO_ROOT / "commands" / "make.md").read_text(encoding="utf-8")
     removed["cursor branch in plugin commands/make.md"] = "cursor" in plugin_make.lower()

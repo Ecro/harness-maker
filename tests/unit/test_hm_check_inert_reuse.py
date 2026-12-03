@@ -181,8 +181,8 @@ def _project(
 
 
 def _run(p: Proj, *, reuse: bool = True) -> dict[str, Any]:
-    opts = check.Options(slug="demo", root=p.root, offline=True)
-    return check.run(opts, reuse=reuse, cve_query=lambda *a, **k: [])
+    opts = check.Options(slug="demo", root=p.root)
+    return check.run(opts, reuse=reuse)
 
 
 def _seed_pass(p: Proj) -> None:

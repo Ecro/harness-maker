@@ -12,13 +12,13 @@ from harness_maker import command_registry as cr
 
 def test_registry_nonempty_and_unique_verb_owner() -> None:
     assert cr.MODULES
-    assert cr.resolve_owners("boundary") == frozenset({"autopilot_caps"})
+    assert cr.resolve_owners("digest") == frozenset({"world_model"})
 
 
 def test_known_verb_collisions_are_multi_owner() -> None:
-    # validator C3: write/read owned by BOTH second_brain and iter_receipts.
-    assert cr.resolve_owners("write") == frozenset({"second_brain", "iter_receipts"})
-    assert cr.resolve_owners("read") == frozenset({"second_brain", "iter_receipts"})
+    # validator C3: one verb, several modules.
+    assert cr.resolve_owners("report") == frozenset({"economics", "review_effect"})
+    assert cr.resolve_owners("list") == frozenset({"test_runners", "proposals"})
 
 
 def test_worktree_is_manual_dispatch_and_guarded() -> None:
@@ -32,43 +32,34 @@ def test_flagonly_module_empty_subcommands_and_unguarded() -> None:
 
 
 def test_typer_host_has_subcommands_but_guard_exempt() -> None:
-    assert "health" in cr.MODULES["cli"].subcommands
+    assert "make" in cr.MODULES["cli"].subcommands
     assert cr.MODULES["cli"].guarded is False
-    assert "health" in cr.TYPER_ALIASES
-
-
-def test_autopilot_guarded_by_subcommands_not_shape() -> None:
-    # validator R2-W2: guard scope is bool(subcommands) (and not typer), so autopilot's
-    # subcommands are guarded regardless of parser shape. `status` joined in
-    # PLAN-autopilot-advance-noop ADR-002 — it MUST be registered or misroute_guard
-    # rejects it before argparse ever sees it.
-    assert cr.MODULES["autopilot"].subcommands == frozenset({"on", "off", "status", "narrow"})
-    assert cr.MODULES["autopilot"].guarded is True
+    assert "make" in cr.TYPER_ALIASES
 
 
 def test_guard_redirects_cross_module(capsys) -> None:  # type: ignore[no-untyped-def]
-    rc = cr.misroute_guard("autopilot_caps", ["on", "--level", "auto_safe"])
+    rc = cr.misroute_guard("memory_md", ["digest", "--root", "."])
     assert rc == 2
     err = capsys.readouterr().err
-    assert "python -m harness_maker.autopilot on --level auto_safe" in err
+    assert "python -m harness_maker.world_model digest --root ." in err
     assert "invalid choice" not in err
 
 
 def test_guard_lists_all_owners_on_collision(capsys) -> None:  # type: ignore[no-untyped-def]
-    rc = cr.misroute_guard("spec_need", ["write"])
+    rc = cr.misroute_guard("spec_machine", ["report"])
     assert rc == 2
     err = capsys.readouterr().err
-    assert "python -m harness_maker.iter_receipts write" in err
-    assert "python -m harness_maker.second_brain write" in err
+    assert "python -m harness_maker.economics report" in err
+    assert "python -m harness_maker.review_effect report" in err
 
 
 def test_guard_passes_valid_subcommand() -> None:
-    assert cr.misroute_guard("autopilot_caps", ["boundary", "--current", "plan"]) is None
+    assert cr.misroute_guard("world_model", ["digest", "--root", "."]) is None
 
 
 def test_guard_ignores_flag_first_and_empty() -> None:
-    assert cr.misroute_guard("autopilot_caps", ["--help"]) is None
-    assert cr.misroute_guard("autopilot_caps", []) is None
+    assert cr.misroute_guard("world_model", ["--help"]) is None
+    assert cr.misroute_guard("world_model", []) is None
 
 
 def test_guard_noop_for_unguarded_modules() -> None:
@@ -84,6 +75,6 @@ def test_guard_fails_open_on_registry_unknown_token() -> None:
 
 
 def test_guard_or_none_resolves_and_matches_misroute_guard(capsys) -> None:  # type: ignore[no-untyped-def]
-    assert cr.guard_or_none("autopilot_caps", ["on"]) == 2
+    assert cr.guard_or_none("world_model", ["consolidate"]) == 2
     _ = capsys.readouterr()
-    assert cr.guard_or_none("autopilot_caps", ["boundary"]) is None
+    assert cr.guard_or_none("world_model", ["digest"]) is None

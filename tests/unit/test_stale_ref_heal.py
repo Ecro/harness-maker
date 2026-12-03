@@ -260,7 +260,6 @@ def test_ac_004_sessionstart_reports_heal_and_stays_safe(
         f"---\nharness_maker_version: {stamped}\n---\nadaptive:\n  disable_telemetry: true\n"
     )
     monkeypatch.setattr(sessionstart_drift, "latest_installed_version", lambda: "0.5.5")
-    monkeypatch.setattr(sessionstart_drift, "_personalization_hint", lambda _cwd: None)
     if inp.get("heal_raises"):
 
         def boom(*_a: object, **_k: object) -> object:

@@ -37,12 +37,10 @@ _CLAUDE_ROUND_TRIPS: dict[str, int] = {
     # and second opinion, spec's validator, wrapup's stage-delegate and judgment reviewer.
     # configure, review and verify no longer render; research's fan-out is prose ("fan out in
     # one message") with no named dispatch. health, make and uninstall are unchanged.
-    "execute": 2,
-    "health": 5,
-    "help": 0,
+    # SPEC-hm-diet: execute 2 → 1 (the second-opinion dispatch left); health, help, metrics and
+    # research no longer render.
+    "execute": 1,
     "make": 1,
-    "metrics": 0,
-    "research": 0,
     "spec": 1,
     "uninstall": 3,
     "wrapup": 2,
@@ -122,15 +120,15 @@ def _mutate_delete_one_call(text: str) -> str:
 def test_chaining_two_calls_onto_one_line_fails_the_floor(
     surface: dict[str, dict[str, str]],
 ) -> None:
-    body = surface[CLAUDE_VARIANT]["health"]
+    body = surface[CLAUDE_VARIANT]["uninstall"]
     mutated = count_round_trips(_mutate_chain_two_calls(body), CLAUDE_VARIANT)
-    assert mutated != _CLAUDE_ROUND_TRIPS["health"]
+    assert mutated != _CLAUDE_ROUND_TRIPS["uninstall"]
 
 
 def test_deleting_one_call_fails_the_floor(surface: dict[str, dict[str, str]]) -> None:
-    body = surface[CLAUDE_VARIANT]["health"]
+    body = surface[CLAUDE_VARIANT]["uninstall"]
     mutated = count_round_trips(_mutate_delete_one_call(body), CLAUDE_VARIANT)
-    assert mutated != _CLAUDE_ROUND_TRIPS["health"]
+    assert mutated != _CLAUDE_ROUND_TRIPS["uninstall"]
 
 
 def test_moving_a_call_between_commands_fails_the_total(
@@ -139,6 +137,6 @@ def test_moving_a_call_between_commands_fails_the_total(
     """Per-command equality already catches this; the total is the arm that catches it
     when someone re-baselines one command and forgets the other."""
     bodies = dict(surface[CLAUDE_VARIANT])
-    bodies["health"] = _mutate_delete_one_call(bodies["health"])
+    bodies["uninstall"] = _mutate_delete_one_call(bodies["uninstall"])
     total = sum(count_round_trips(b, CLAUDE_VARIANT) for b in bodies.values())
     assert total != sum(_CLAUDE_ROUND_TRIPS.values())

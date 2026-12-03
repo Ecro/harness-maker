@@ -20,18 +20,18 @@
 > 현재 릴리스 계약(소스에서 자동 검증):
 >
 > <!-- hm-doc-contract:pipeline:start -->
-> **현재 파이프라인:** `research` → `spec` → `execute` → `wrapup`
+> **현재 파이프라인:** `spec` → `execute` → `wrapup`
 > <!-- hm-doc-contract:pipeline:end -->
 >
 > <!-- hm-doc-contract:agents:start -->
-> **현재 에이전트:** `code-reviewer`, `code-verifier`, `concurrency-reviewer`, `consensus-arbiter`, `judgment-reviewer`, `performance-reviewer`, `security-reviewer`, `spec-validator`, `stage-delegate`, `test-reviewer`, `trajectory-monitor`, `ux-reviewer`
+> **현재 에이전트:** `code-reviewer`, `concurrency-reviewer`, `judgment-reviewer`, `performance-reviewer`, `security-reviewer`, `spec-validator`, `stage-delegate`, `test-reviewer`, `trajectory-monitor`, `ux-reviewer`
 > <!-- hm-doc-contract:agents:end -->
 >
 > <!-- hm-doc-contract:skills:start -->
-> **현재 스킬:** `agent-quality-rubric`, `ai-readiness-rubric`, `context-linter`, `intent-layer`, `project-knowledge`, `second-opinion-gate`, `trajectory-monitor`, `world-model`
+> **현재 스킬:** `project-knowledge`, `trajectory-monitor`, `world-model`
 > <!-- hm-doc-contract:skills:end -->
 >
-> `world-model` 은 Maker 로 렌더된다 (`.claude/skills/<handle>/`). `intent-layer` 와 `project-knowledge` 는 직접 입력해야만 실행되고 (모델이 스스로 호출하지 않음), 그 외에는 Maker 를 거쳐 도달한다 ([아래](#maker--world-model-입구)).
+> `world-model` 은 Maker 로 렌더된다 (`.claude/skills/<handle>/`). `project-knowledge` 는 직접 입력해야만 실행되고 (모델이 스스로 호출하지 않음), 그 외에는 Maker 를 거쳐 도달한다 ([아래](#maker--world-model-입구)).
 >
 > <!-- hm-doc-contract:mechanisms:start -->
 > **현재 메커니즘:** M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13, M14, M15, M16, M17, M18, M19
@@ -59,15 +59,15 @@
 
 ## 30초 만에 시도하기
 
-Claude Code · Codex CLI 중 하나의 AI 에이전트에 아래 프롬프트를 붙여넣으세요. **프로파일러가 12개 이상의 스택 신호를 읽고 10차원 인터뷰가 당신 프로젝트 전용 하네스를 합성합니다** — generic 템플릿이 아닙니다. IDE를 자동 감지하고, harness-maker 를 Bash로 설치한 뒤, 인터뷰를 진행하고 personalization tier 리포트까지 출력합니다.
+Claude Code · Codex CLI 중 하나의 AI 에이전트에 아래 프롬프트를 붙여넣으세요. **프로파일러가 12개 이상의 스택 신호를 읽고 짧은 인터뷰가 당신 프로젝트 전용 하네스를 합성합니다** — generic 템플릿이 아닙니다. IDE를 자동 감지하고, harness-maker 를 Bash로 설치한 뒤, 인터뷰를 진행하고 렌더 결과를 알려줍니다.
 
 ```
 Install harness-maker for this project and bootstrap the harness end-to-end.
 
 You are an AI agent running inside Claude Code or Codex CLI.
 Detect which one (silently — don't ask me), install harness-maker via
-Bash (NOT slash commands typed by me), then invoke harness-maker:make and
-hm:health via the Skill tool. Conduct the conversation in the language of
+Bash (NOT slash commands typed by me), then invoke harness-maker:make
+via the Skill tool. Conduct the conversation in the language of
 my first reply.
 
 Install path per IDE:
@@ -82,8 +82,7 @@ Install path per IDE:
                 Use hm-update later to update plugin, engine, and project.
 
 After install, run hm-make on Codex or harness-maker:make elsewhere (drive the interview — accept defaults
-unless I object), then hm:health (read out the personalization tier and top
-action items).
+unless I object), then tell me what it rendered and any high-priority item.
 ```
 
 긴 형식 (IDE별 사용자 액션 수, Bash 권한 주의사항, 수동 설치 fallback)은 영문 [Quickstart](README.md#quickstart) 참조.
@@ -100,7 +99,6 @@ action items).
 | 🛡️ | **신뢰 (Trusted)** | 모든 `/hm:execute`는 fresh worktree + TDD 루프. `/hm:execute`의 리뷰 단계는 보고만 하지 않음 — 모든 finding에 disposition을 매기고, accepted는 고친 뒤 `max_review_rounds` 이내로 재리뷰. `hm check` (test, lint, `mechanical_checks`)가 전후로 게이트. |
 | 🧭 | **사람이 소유 (Human-owned)** | *어떻게*는 AI 가 최대한 가져가고, *왜*·*무엇을*·트레이드오프는 당신이 소유. `/hm:spec` 이 코드 이전에 의도·범위·`irreversible_decisions` 를 당신과 함께 lock 하고, 각 stage 는 사람의 결정이 필요한 지점에서 멈추며, intent 기록은 당신의 동의로만 바뀜. wrapup 커밋마다 `Understanding:` 블록(바뀐 가정의 전 → 후, agent 가 정한 ADR)이 남아 diff 를 읽지 않고도 변경을 설명할 수 있습니다. 첫 wrapup 10건 중 8건을 DRI 가 블록만으로 설명 가능하다고 판정했습니다 (UNDERSTANDING-HANDOFF, met). SPEC 승인과 착지된 변경은 당신의 언어로 된 짧은 변경 카드로 읽습니다: 되돌리기 어려운 결정, agent 가 정한 것, 검증한 것과 못 한 것(모델 산문이 아니라 검사 기록에서 뽑음). |
 | 🌱 | **자기진화 (Self-evolving)** | agent, skill, CLAUDE.md 어디든 손편집 — block-merge 마커가 `--update` 너머에서도 보존. 메모리가 프로젝트 고유 패턴을 축적; 반복되는 실패는 새 가드레일을 자동 제안. |
-| 🌀 | **무방부패 (Anti-rot)** | 4개 소스 주간 크롤 (Anthropic, GitHub releases, arXiv, OSV CVE). 사용자 accept/reject 이력으로 적응형 relevance filter. 항상 수동 확인 — silent auto-apply 경로는 존재하지 않음. |
 | 🎛️ | **다중 IDE (Multi-IDE)** | Claude Code + Codex. 한 개의 `harness.yaml`, 두 개의 target-native 렌더. 기존 Cursor rules / Aider 설정 / Copilot instructions는 첫 실행에서 흡수 — 수동 포팅 0. |
 
 ---
@@ -137,14 +135,11 @@ action items).
 
 | 차원 | 선택지 | 영향 |
 |---|---|---|
-| **Preset** | `Side` · `Production` | Reviewer 개수 (1 vs 5), 워크플로 stage 수, 보안 게이트 깊이, verify-required 플래그 |
+| **Preset** | `Side` · `Production` | Reviewer 개수 (1 vs 5), SPEC strictness, worktree 격리 기본값 |
 | **Targets** | `claude-code` · `codex` (다중 선택) | 어떤 IDE-native 자산 트리가 렌더되나 |
 | **Locale** | `en` · `ko` · 임의 태그 | 인터뷰 텍스트 + 사용자 대면 에러 메시지 |
-| **World model 이름** | 기본 `Maker` (`/maker`) · 임의 이름 | 작업을 시작하는 단 하나의 skill 이름 — `/<handle>` (Claude Code), `$<handle>` (Codex), 또는 이름으로 부르기. `intent-layer` / `project-knowledge` 로 가는 유일한 입구이며, 두 skill 은 그 외엔 직접 입력할 때만 실행된다. locale 직후에 묻고 `harness.yaml` 의 `world_model.name` / `world_model.handle` 에 저장 (없으면 `Maker` / `maker`). [Maker](#maker--world-model-입구) 참조 |
+| **World model 이름** | 기본 `Maker` (`/maker`) · 임의 이름 | 작업을 시작하는 단 하나의 skill 이름 — `/<handle>` (Claude Code), `$<handle>` (Codex), 또는 이름으로 부르기. `project-knowledge` 로 가는 유일한 입구이며, 그 skill 은 그 외엔 직접 입력할 때만 실행된다. locale 직후에 묻고 `harness.yaml` 의 `world_model.name` / `world_model.handle` 에 저장 (없으면 `Maker` / `maker`). [Maker](#maker--world-model-입구) 참조 |
 | **Reviewers / skills** | Preset default + 오버라이드 | 어떤 reviewer가 활성화되고 agent model tier가 어떻게 되나 (agent·skill 전량은 항상 설치) |
-| **Ref folders** | 경로 + glob 쌍 | `refdocs-search` skill로 검색 가능한 외부 문서 |
-| **Sibling repos** | 상대 경로 | 같은 하네스 세션을 공유할 인접 repo |
-| **Second Brain** | Obsidian vault 경로 + project_id | 세션 간 메모리가 쓰여지는 곳 |
 | **Recommended model** | 기본 `claude-opus-4-7` | 생성된 모든 agent의 model frontmatter |
 
 > **결과:** `.claude/harness.yaml` — 업그레이드를 견디는 single source of truth.
@@ -164,14 +159,13 @@ action items).
 
 기본 렌더 위에 레이어링:
 
-- **Domain packs** — `--add-domain python`이 스택별 표준 블록을 5개 reviewer agent(code, security, performance, concurrency, ux)에 inline. `python`만 pre-filled 샘플로 제공되고, `--add-domain <other>`는 `.claude/agents/_standards/<name>.md`에 빈 user-side 스텁을 생성 — 팀이 harness-maker fork 없이 채워 넣음.
+- **Domain packs** — `project.domains: [python]` 이 스택별 표준 블록을 5개 reviewer agent(code, security, performance, concurrency, ux)에 inline. `python`만 pre-filled 샘플로 제공되고, 다른 domain 은 `.claude/agents/_standards/<name>.md`에 빈 user-side 스텁을 생성 — 팀이 harness-maker fork 없이 채워 넣음.
 - **외부 설정 흡수** — 기존 Cursor rules, Aider 설정, Copilot instructions를 LLM이 `harness.yaml` 축으로 번역. `@hm:harness:*` inverted 마커가 재렌더 시에도 동기화 유지.
 - **Sibling repos** — frontend + backend + library가 `harness.yaml`의 상대 경로 바인딩으로 한 세션을 공유. 머신 간 portable.
-- **Ref folders + Second Brain** — 등록된 프로젝트 문서 + Obsidian vault 노트가 어떤 stage에서든 검색 가능.
 
 > **결과:** 사용하는 모든 IDE가 같은 agent, 같은 skill, 같은 워크플로를 native로 봄. 수동 포팅 0.
 
-Codex에서는 생성된 단계 스킬을 `$hm-research 주제`, `$hm-spec task-slug`, `$hm-execute task-slug`로 호출합니다. Claude Code에서는 `/hm:research`, `/hm:spec`, `/hm:execute`를 사용합니다. research 다음은 spec이며, execute가 구현 전에 PLAN을 작성합니다. 별도의 plan 단계는 제거되었습니다. 기존 프로젝트 안내를 갱신하려면 플러그인 업데이트 후 하네스를 재생성하세요.
+Codex에서는 생성된 단계 스킬을 `$hm-spec task-slug`, `$hm-execute task-slug`, `$hm-wrapup task-slug`로 호출합니다. Claude Code에서는 `/hm:spec`, `/hm:execute`, `/hm:wrapup`을 사용합니다. execute가 구현 전에 PLAN을 작성합니다. 별도의 plan·research 단계는 제거되었습니다. 기존 프로젝트 안내를 갱신하려면 플러그인 업데이트 후 하네스를 재생성하세요.
 
 **실행 경험 — 끝까지 가이드.** `.claude/`가 이미 있으면 `/hm:make`는 dry-run **미리보기**(NEW / REPLACE / KEEP / MERGE — KEEP = 내 편집 보존)를 보여주고 덮어쓰기 전에 확인을 받습니다; 신규 설치는 바로 적용. **git worktree 안 씀** — backup + reconcile이 덮어쓰기 우려를 커버하므로 비-git 프로젝트도 작동. 적용 후 무엇이 바뀌었는지 사용자 언어로 **설명**(깨끗한 첫 설치는 조용히, 실제 P0/P1이 있으면 loud). 그리고 **마지막 한 걸음**: git 상태를 감지해 — *중립적으로, 권유 없이* — 하네스를 **commit**(clone하는 팀원이 받도록)할지 **gitignore**(로컬 전용)할지 묻습니다. churn과 `.backup-*`은 항상 gitignore되어 commit이 깨끗하고, 결정은 **git 상태에서 추론**되므로 재렌더가 다시 묻지 않습니다. 전체 흐름: [**docs/HOW-IT-WORKS.ko.md → 렌더 파이프라인**](docs/HOW-IT-WORKS.ko.md#렌더-파이프라인).
 
@@ -188,9 +182,6 @@ Codex에서는 생성된 단계 스킬을 `$hm-research 주제`, `$hm-spec task-
 - `.claude/memory/wiki.md` — 패턴, 규약, 함정. 매 `/hm:wrapup`에서 새 항목 추가.
 - `.claude/memory/failures.md` — 반복되는 실수, slug + count로 dedup.
 - 어떤 failure slug라도 **count ≥ 3**에 도달하면, wrapup이 `pending-proposals.md`에 제안을 작성 — 그 재발을 막을 수 있었을 새 skill / rule / hook. 사용자가 검토하고 ingest 여부 결정.
-
-**C. Default가 내 오버라이드에 적응한다.**
-오버라이드 텔레메트리 (100% 로컬)가 default 변경마다 추적. `/hm:health`가 세 레이어 — 감지→권장 전환율, 오버라이드 안정성, 감사 주기 — 를 점수화하여 **Bronze → Silver → Gold → Platinum** tier를 산출, 순위가 매겨진 action item을 함께 surface. 하네스가 실제 사용 패턴에서 너무 벗어나면 audit이 어떤 default가 잘못됐는지 정확히 알려줍니다.
 
 > **결과:** 하네스가 프로젝트와 함께 개선됨, 프로젝트에 거슬리지 않음. 이미 결정한 사항이 silent 재논의되는 일 없음.
 
@@ -223,7 +214,7 @@ Install harness-maker for this project and bootstrap the harness end-to-end.
 You are an AI agent running inside one of: Claude Code or Codex CLI.
 Detect which one (silently — do NOT ask me), run the matching plugin install
 via Bash (NOT slash commands typed by me), then invoke harness-maker:make
-and hm:health via the Skill tool.
+via the Skill tool.
 
 Step 1 — Detect the host IDE (silent):
   - Claude Code  → $CLAUDE_CODE is set, or ~/.claude/ exists, or you have
@@ -254,11 +245,8 @@ harness-maker:make elsewhere and drive the interview:
   • Confirm preset (Side / Production), dev mode, target IDEs, and locale.
   • Accept the recommended defaults unless I object.
 
-Step 4 — After harness-maker:make finishes, invoke hm:health via the Skill tool
-(again, do NOT ask me to type it):
-  Produces a 3-section dashboard at .claude/observability/dashboard.md
-  (structural / external-risks / personalization). Tell me the personalization
-  tier and any high-priority action items.
+Step 4 — After harness-maker:make finishes, tell me what it rendered and any
+high-priority item in its readiness summary.
 
 Conduct the conversation in the language of my first reply; default to English
 if you cannot tell.
@@ -289,8 +277,6 @@ codex plugin add harness-maker@harness-maker
 
 플러그인 릴리스와 같은 엔진이 배포되어 있어야 합니다. 개발용 cachebuster가 다른 엔진을 선택하지는 않습니다. 엔진만 설치하려면 `uv tool install harness-maker` 후 `harness-maker make --targets codex`도 사용할 수 있습니다.
 
-Claude second opinion은 `.claude/harness.yaml`의 `second_opinion.models: [claude]`로 켭니다. `second_opinion.claude.model`은 기본적으로 CLI 선택을 따르고, `timeout`은 양수 초 단위이며 기본 300입니다. 인증된 `claude` CLI가 `--safe-mode`를 지원해야 합니다. 지정한 문맥만 stdin으로 전달하고 도구는 비활성화합니다. 인증·지원 기능 문제는 skip으로 기록하고, 잘못된 응답은 실패로 처리합니다.
-
 #### PyPI (IDE plugin 미사용 — CI / headless / 스크립트)
 
 IDE plugin 경로가 맞지 않을 때 (CI 스크립트, headless 서버, 자동화, 또는 Python CLI 도구 선호):
@@ -310,36 +296,29 @@ harness-maker profile . --json
 harness-maker make . --preset Production --locale ko --targets claude-code,codex
 ```
 
-일회성 렌더는 가능하지만, IDE 내 슬래시 명령 (`/hm:health`, `/hm:spec`, `/hm:execute` 등)은 IDE plugin이 로드해야 나타납니다.
+일회성 렌더는 가능하지만, IDE 내 슬래시 명령 (`/hm:spec`, `/hm:execute` 등)은 IDE plugin이 로드해야 나타납니다.
 
 </details>
 
-하네스 렌더 이후 플래그로 진화:
-
-```bash
-harness-maker make . --audit           # 기존 .claude/ 를 rubric 으로 채점
-harness-maker make . --add NAME        # 단일 skill/agent/command 추가
-harness-maker make . --remove NAME     # 외과적 컴포넌트 제거
-harness-maker make . --promote NAME    # ad-hoc 자산을 하네스로 승격
-```
+하네스 렌더 이후 `harness-maker make . --update` 로 템플릿 개선을 받고, `--reinterview` 로 차원을 바꾼다.
 
 ---
 
 ## Maker — world model 입구
 
-World model 은 하네스가 세션을 넘어 유지하는 것이다: **intent** (목표·지표·열린 질문), 코드에 드러나지 않는 **프로젝트 사실**, 그리고 **작업 상태** (어떤 작업이 어느 단계에 있는지). Maker 는 작업을 시작하는 단 하나의 skill 이다. 인터뷰가 locale 직후에 이름을 정하고, 기본값은 `Maker` — `/maker` (Claude Code), `$maker` (Codex), 또는 이름으로 불러서 호출한다.
+World model 은 하네스가 세션을 넘어 유지하는 것이다: 코드에 드러나지 않는 **프로젝트 사실**, 그리고 **작업 상태** (어떤 작업이 어느 단계에 있는지). Maker 는 작업을 시작하는 단 하나의 skill 이다. 인터뷰가 locale 직후에 이름을 정하고, 기본값은 `Maker` — `/maker` (Claude Code), `$maker` (Codex), 또는 이름으로 불러서 호출한다.
 
 | 이렇게 말하면 | 경로 |
 |---|---|
 | 빈 입력, "status", "어디까지 됐어" | **Briefing** — 읽기 전용 |
-| "X 추가 / 수정 / 조사", "X 리서치해줘", "X 스펙 잡자", "X 만들어줘" | **Start** — 진입 단계와 종료 지점을 한 줄로 밝히고 `/hm:research` 또는 `/hm:spec` 진입 |
+| "X 추가 / 수정 / 조사", "X 스펙 잡자", "X 만들어줘" | **Start** — 진입 단계와 종료 지점을 한 줄로 밝히고 `/hm:spec` 진입 |
 | "이어서", "continue", "resume" | **Resume** — 멈춘 곳에서 작업 재개 |
-| 목표·지표·가정·intent; 프로젝트 사실 | **Goals and facts** — intent 또는 knowledge 절차로 기록 |
+| 코드에 드러나지 않는 프로젝트 사실 | **Facts** — knowledge 절차로 기록 |
 | "뭐 하지?", "what next?" | **Briefing** + 선택지 2–4개; 어떤 단계도 시작하지 않음 |
 
-**유일한 입구.** `intent-layer` 와 `project-knowledge` 는 모델이 스스로 호출하지 않는다. `/intent-layer` 나 `/project-knowledge` (Codex 는 `$…`) 를 직접 입력하면 여전히 실행되고, 그 외에는 Maker 가 쓰기 전에 해당 절차를 읽는다. 쓰기 전에 묻는 규칙은 그대로다. `CLAUDE.md` / `AGENTS.md` 에 항상 로드되는 `## World model` 포인터가 목표·지표·사실·현황·재개 요청을 이름을 부르지 않아도, 단계 진행 중에도 Maker 로 보낸다. 일반적인 만들기·고치기 요청은 경로가 바뀌지 않는다. `/hm:` 단계는 여전히 직접 입력하거나 Maker 를 통해 실행된다.
+**유일한 입구.** `project-knowledge` 는 모델이 스스로 호출하지 않는다. `/project-knowledge` (Codex 는 `$…`) 를 직접 입력하면 여전히 실행되고, 그 외에는 Maker 가 쓰기 전에 해당 절차를 읽는다. 쓰기 전에 묻는 규칙은 그대로다. `CLAUDE.md` / `AGENTS.md` 에 항상 로드되는 `## World model` 포인터가 사실·현황·재개 요청을 이름을 부르지 않아도, 단계 진행 중에도 Maker 로 보낸다. 일반적인 만들기·고치기 요청은 경로가 바뀌지 않는다. `/hm:` 단계는 여전히 직접 입력하거나 Maker 를 통해 실행된다.
 
-**범위는 요청을 따른다.** "X 리서치해줘" 는 research 에서, "X 스펙 잡자" 는 spec 에서 끝나고, "만들어줘" / "고쳐줘" 는 전체 파이프라인을 돈다. 불분명한 요청은 research 에서 시작한다. Maker 는 시작 stage 와 끝 stage 를 한 줄로 밝히고 시작 stage 에 들어간다. 다음 stage 로 넘어가는 것은 사용자가 정한다.
+**범위는 요청을 따른다.** "X 스펙 잡자" 는 spec 에서 끝나고, "만들어줘" / "고쳐줘" 는 전체 파이프라인을 돈다. 불분명한 요청은 spec 에서 시작하고, 모호한 부분은 spec 인터뷰가 정한다. Maker 는 시작 stage 와 끝 stage 를 한 줄로 밝히고 시작 stage 에 들어간다.
 
 **단계 진행 중 Maker 에게 말하기.** 곁답은 `Maker —` 로 시작하고 6줄 이내다. 진행 중인 작업에 대한 결정이나 범위 변경은 답하기 전에 그 작업의 가장 하위 산출물 (PLAN, 없으면 SPEC, 없으면 RESEARCH) 에 기록된다. 새 작업은 그 산출물의 `## Queued asks` 에 쌓이고 단계의 STOP 에서 제안된다 — 단계 도중에 시작하지 않는다. 곁답은 `↩ <stage> · <step>` 한 줄로 끝나고 단계는 계속된다.
 
@@ -361,12 +340,11 @@ World model 은 하네스가 세션을 넘어 유지하는 것이다: **intent**
 
 ### 🎯 개인화 — *프로젝트에 맞춰진다*
 
-- **프로젝트로 빚어진 하네스.** 프로파일러 + 10차원 인터뷰가 Side 실험과 Production 서비스에 **구조적으로 다른** 하네스를 생성. Reviewer 개수, 워크플로 stage, 보안 게이트 깊이, mechanical-check 강제 — 모두 답변에서 파생.
+- **프로젝트로 빚어진 하네스.** 프로파일러 + 짧은 인터뷰가 Side 실험과 Production 서비스에 **구조적으로 다른** 하네스를 생성. Reviewer 개수, SPEC strictness, worktree 격리, mechanical-check 강제 — 모두 답변에서 파생.
 - **12+ 스택 감지.** Python · Node · Rust · Java · Kotlin · Swift · Dart · Ruby · PHP · C# · Elixir · Scala · C/C++ · Zig · Haskell. Framework + package-manager + CI provider는 manifest에서 파싱 (키워드 추측 X). manifest mtime 기반 24시간 캐시.
 - **Confidence 기반 default.** 모든 감지가 HIGH/MEDIUM/LOW confidence 선언. HIGH → `# detected:` provenance와 함께 silent default. MEDIUM → 명시적 인터뷰 프롬프트. LOW → 건너뜀 (당신이 결정). Regression 테스트가 minor 버전 간 surprise silent default 변화를 방지.
-- **적응형 개인화 tier.** `/hm:health`가 세 레이어 (감지→권장 전환율, 오버라이드 안정성, 감사 주기)를 점수화하여 Bronze → Silver → Gold → Platinum tier 보고. 한 axis가 5+ 회 오버라이드되면 default 변경 자동 제안. 100% 로컬 텔레메트리 — 프로젝트 밖으로 나가는 데이터 없음.
-- **Domain packs.** `--add-domain python`이 스택별 표준을 5개 reviewer agent에 inline. `python`만 pre-filled 샘플이고, 다른 domain 이름은 빈 user-side 스텁을 생성 — 팀이 harness-maker fork 없이 채워 넣음.
-- **단일 명령, subcommand 폭증 없음.** `/harness-maker:make`가 유일한 진입점. 나머지는 모두 플래그 (`--audit`, `--add`, `--remove`, `--promote`, `--add-domain`, `--reinterview`, `--update`).
+- **Domain packs.** `project.domains: [python]` 이 스택별 표준을 5개 reviewer agent에 inline. `python`만 pre-filled 샘플이고, 다른 domain 이름은 빈 user-side 스텁을 생성 — 팀이 harness-maker fork 없이 채워 넣음.
+- **단일 명령, subcommand 폭증 없음.** `/harness-maker:make`가 유일한 진입점. 나머지는 모두 플래그 (`--update`, `--reinterview`, `--preset`, `--targets`).
 
 ### 🛡️ 신뢰 — *등급 게이트된 작업*
 
@@ -377,7 +355,6 @@ World model 은 하네스가 세션을 넘어 유지하는 것이다: **intent**
 - **테스트 실행은 머신과 러너에 맞춘다.** `hm test_runners plan` 이 프로젝트의 러너, 그 러너가 실제로 가진 3개 레버(병렬 / 변경 기반 선택 / 실패만 재실행), 그리고 가시 코어의 절반 수준으로 제한된 워커 수를 알려준다. `-n auto` 는 이식 가능한 조언이 아니다: `cargo`·`go`·`vitest`·`jest`·`flutter` 는 이미 병렬이라 워커 플래그가 가속이 아니라 상한/중첩이 되고, `pytest` 만 기본 직렬이다.
 - **LLM 토큰 전에 mechanical pre-check.** Lint clean + tests green이 reviewer가 spawn 되기 **전에** 강제. 첫 non-zero exit이 `## MECHANICAL_BLOCK: <cmd> exit=<N>`을 emit하고 halt. `--no-auto-fix`가 이 게이트를 우회하지 않음.
 - **Conditional reviewer routing.** `.env` 변경 → security-reviewer. `/perf/` → performance-reviewer. `.tsx` → ux-reviewer. async/locking → concurrency-reviewer. 모든 diff에 모든 reviewer fan-out 보다 10× 저렴.
-- **7개 보안 게이트.** `secrets` · `permissions` (settings.json over-grant) · `hook-injection` (`rm -rf`, `curl|sh`, `eval`에 대한 AST 스캔) · `CVEs` (OSV.dev) · `hallucination` (존재하지 않는 import에 대한 AST 스캔) · `prod-name guard` · `prompt-injection`. Finding은 `.claude/observability/security/`에 로컬로만.
 - **Privilege separation.** Reviewer agent는 `Write` / `Edit` / interpreter `Bash` 호출 deny. Executor agent는 `.worktrees/**` 쓰기만 allow + 시스템 경로에 대한 Edit/Write 페어 deny. Defense-in-depth가 prompt injection, agent compromise, tool_input poisoning을 모두 견딤.
 - **Per-run worktree 격리.** 모든 execute가 fresh `git worktree`에서 실행. 실패한 run은 증거 보존; 성공한 run은 prefix-match로 auto-cleanup (다른 도구의 worktree는 절대 건드리지 않음).
 
@@ -387,17 +364,11 @@ World model 은 하네스가 세션을 넘어 유지하는 것이다: **intent**
 - **메모리 축적.** `wiki.md` (패턴) · `failures.md` (slug 기반 dedup된 반복 실수). Wrapup이 자동으로 쓰고, 이후 stage가 주제에 맞는 항목을 읽음.
 - **자기개선 failure 제안.** `[fail:*]` slug가 세션 간 3× 재발하면, wrapup이 `pending-proposals.md`에 제안 작성 — 그 재발을 막을 수 있었을 새 skill / rule / hook. 검토 후 ingest 결정.
 - **ADR 시스템 = execute의 binding 제약.** SPEC 의 `irreversible_decisions` 와 `/hm:execute` Step 0 이 PLAN 을 쓰며 기록한 ADR 은 구현의 hard 제약. 충돌은 blocker로 surface, silent proceed 절대 없음. 미래 세션이 이미 결정된 사항을 재논의하지 않음.
-- **Refdocs search.** 아키텍처 문서, API spec, design 문서를 `harness.yaml`에 등록. `refdocs-search` skill이 무손실 full-text search 제공 — 청킹 없음, RAG 인덱스 없음.
-- **선택적 Second Brain.** Obsidian vault 통합. Note 타입별 (decision · preference · failure · project · reference · journal) allowlist 된 쓰기 폴더. 플러그인 재설치나 머신 이동에도 세션 간 메모리 생존.
 - **Brownfield-safe 업그레이드.** `Reconciler`가 기존 `.claude/`를 hash하고 충돌별 keep/replace/both 제공. 적용은 timestamped backup과 함께 ADD-only. 사용자 편집이 silent 덮어쓰여지지 않음.
 
-### 🌀 무방부패 — *생태계 변화를 견딘다*
+### 🔧 배경 메커니즘
 
-- **4-소스 주간 크롤.** Anthropic 블로그/changelog · `anthropics/claude-code` GitHub releases · arxiv cs.SE/CL/CR · OSV.dev CVE. `/hm:health`에서 `pending` 항목으로 manifest됨.
-- **적응형 relevance filter.** Threshold 0.7로 시작, 소스별 accept/reject 이력 기반 ±0.05 조정. 항상 수동 확인 — `--auto-apply` 경로는 존재하지 않음.
-- **통합 health 감사.** `/hm:health`가 세 개의 orthogonal 레이어 — Structural (70% 결정적 + 25% LLM rubric + 5% 캐시 진단), External Risks (anti-rot pending 큐), Personalization (Bronze→Platinum tier) — 를 합성. `.claude/observability/dashboard.md`에 3-섹션 대시보드. Auto-apply 절대 없음 (ADR-001).
 - **SessionStart drift 알림.** 매 세션 오픈 시 hook이 실행되어, 실행 중인 플러그인 버전이 하네스를 렌더한 버전과 다르면 경고 — `/plugin update` 후 재렌더가 필요하다는 신호. 감지기가 최신 캐시된 플러그인 버전과 비교 (import된 `__version__`만이 아님).
-- **Cache-miss 분류.** Prompt-cache 진단이 `min_threshold` · `invalidation` · `ttl` · `first` (cold start) 보고. AI-readiness의 5% 가중치가 cold-start 미스 (양성)와 구조적 미스 (actionable)을 구분.
 
 ### 🎛️ 다중 IDE — *하나의 source, 모든 IDE*
 
@@ -407,7 +378,7 @@ World model 은 하네스가 세션을 넘어 유지하는 것이다: **intent**
 
 ### 🔁 워크플로 프리미티브 — *나머지 툴체인*
 
-- **권장 순서.** `/hm:research` (문제가 불분명할 때) → `/hm:spec` → `/hm:execute` → `/hm:wrapup`. 각 stage는 다음 stage를 알려주고 끝나며, 실행은 사용자가 결정합니다. `/hm:execute`로 바로 건너뛰면 SPEC 게이트를 잃습니다. 0.64.0 에서 `hm:review`·`hm:verify` (리뷰는 `/hm:execute` 의 Step 6, 결정적 게이트는 `hm check`), `hm:loop`·`hm:loop-p5-batch`, autopilot 자동 진행, `hm:configure` (`.claude/harness.yaml` 을 직접 고치고 `/harness-maker:make` 재실행) 가 은퇴했습니다.
+- **권장 순서.** `/hm:spec` → `/hm:execute` → `/hm:wrapup`. 각 stage는 다음 stage를 알려주고 끝나며, 실행은 사용자가 결정합니다. `/hm:execute`로 바로 건너뛰면 SPEC 게이트를 잃습니다. 0.64.0 에서 `hm:review`·`hm:verify` (리뷰는 `/hm:execute` 의 Step 6, 결정적 게이트는 `hm check`), `hm:loop`·`hm:loop-p5-batch`, autopilot 자동 진행, `hm:configure` (`.claude/harness.yaml` 을 직접 고치고 `/harness-maker:make` 재실행) 가 은퇴했습니다. 다음 릴리스는 `hm:research` (불분명한 요청은 `/hm:spec` 인터뷰가 정함), `hm:health`, `hm:metrics`, `hm:help` 를 은퇴시킵니다.
 - **구현 전 깊은 인터뷰.** `/hm:spec`이 6-카테고리 인터뷰 (Intent → Outcomes → In-Scope Scenarios → Non-Goals → Constraints → Verification)를 완전성 점수화하여 실행. 되돌리기 어려운 결정은 같은 인터뷰의 `irreversible_decisions` 로 잠기고, phase·순서·위험 같은 *how* 는 `/hm:execute` Step 0 이 사람 게이트 없이 직접 씁니다.
 - **주제 매칭 컨텍스트 로딩.** stage는 주제에 맞는 wiki/failures 항목을 읽고 (`hm memory_retrieve`: lexical 매치 우선, 남는 슬롯에만 고재발 failure 최대 3개, 블록 전체에 8 KB 상한 하나), git log / PLAN은 필요할 때 읽음. 중단된 `/hm:execute`는 SPEC의 `pending_test` 플래그, PLAN, REVIEW 파일에서 재개하며 세션 스냅샷은 두지 않음.
 - **Cross-process 메모리 안전성.** `.claude/memory/` 쓰기는 re-entrant POSIX flock으로 serialize. Telemetry hook이 `O_APPEND`에 raw `os.write()`로 원자적 append (single-syscall, ≤PIPE_BUF) — concurrent Claude Code + Codex 세션이 JSONL 라인을 interleave 불가.
@@ -422,8 +393,8 @@ harness-maker는 `0.x` 단계이며 1.0 약속이 정직해질 만큼의 의존 
 
 **고정 표면(Frozen surfaces)** — deprecation cycle 없이는 어떤 0.x.minor에서도 깨지지 않습니다:
 
-- **슬래시 명령 이름**: `/hm:research`, `/hm:spec`, `/hm:execute`, `/hm:wrapup`, `/hm:health`, `/hm:metrics`, `/hm:help`, `/hm:uninstall`, `/harness-maker:make`.
-- **`harness.yaml` 최상위 키**: `targets`, `preset`, `locale`, `reviewers`, `skills`, `agents`, `worktree`, `anti_rot`, `observability`, `ref_folders`, `second_brain`, `recommended_model`.
+- **슬래시 명령 이름**: `/hm:spec`, `/hm:execute`, `/hm:wrapup`, `/hm:uninstall`, `/harness-maker:make`.
+- **`harness.yaml` 최상위 키**: `targets`, `preset`, `locale`, `reviewers`, `skills`, `worktree`, `spec`, `toolchains`, `autonomy`, `recommended_model`. 은퇴한 키 (`second_opinion`, `second_brain`, `ref_folders`, `sibling_repos`, `loop`) 는 여전히 읽히고 경고만 낸다.
 - **Plugin manifest 스키마**: `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` — 각 marketplace 공식 spec에 포함된 필드들.
 - **로컬 전용 telemetry 보장** — [`PRIVACY.md`](PRIVACY.md) 참조. 문서-vs-실제 불일치는 P0 버그로 취급합니다.
 

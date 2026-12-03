@@ -6,8 +6,8 @@ locking that in with a `no TRACE` grep. That was backwards: `_partials/reasoning
 mandates four steps, `_partials/finding_schema.md.j2` specifies the emitted `reasoning`
 field as the 4-step chain, and the arbiter says explicitly that it matches the partial. The
 outliers were the CONSUMERS that compared three — review's Step 4b and `code-verifier`'s
-own DROP rubric. So this module asserts the four-step shape at the two live consumer sites
-and does NOT assert its absence anywhere.
+own DROP rubric. Those consumers and the arbiter are gone (SPEC-hm-diet), so what is left is
+the authority check and the three-step scope fence.
 
 Two sites remain 3-step and are deliberately out of scope: `spec-validator_body.md.j2` and
 `test-reviewer_body.md.j2`. Neither is on the `/hm:review` acceptance path this work owns,
@@ -23,11 +23,8 @@ from pathlib import Path
 _TEMPLATES = Path(__file__).parents[2] / "src" / "harness_maker" / "templates"
 
 _FOUR_STEP_SOURCE = _TEMPLATES / "agents" / "_partials" / "reasoning.md.j2"
-_LIVE_CONSUMERS = (
-    _TEMPLATES / "stages" / "review.md.j2",
-    _TEMPLATES / "agents" / "code-verifier_body.md.j2",
-)
-_ARBITER = _TEMPLATES / "agents" / "consensus-arbiter_body.md.j2"
+# SPEC-hm-diet retired the consensus-arbiter and code-verifier agents with the second opinion;
+# review.md.j2 had already gone in 0.64.0. Their checks left with them.
 
 
 def _text(path: Path) -> str:
@@ -41,21 +38,6 @@ def test_the_authority_really_mandates_four_steps() -> None:
     body = _text(_FOUR_STEP_SOURCE).lower()
     for step in ("observe", "trace", "infer", "conclude"):
         assert step in body, f"the shared reasoning partial no longer names {step!r}"
-
-
-def test_arbiter_calls_the_helper_with_its_real_signature() -> None:
-    """`scope_aware_consensus` takes one argument. The 2-arg call in this prose could never
-    have run — which is itself the tell that this agent is not on any live path."""
-    body = _text(_ARBITER)
-    assert "scope_aware_consensus(findings)" in body
-    assert "reviewer_scopes)" not in body
-
-
-def test_arbiter_states_when_review_invokes_it() -> None:
-    """`scope-exempted` is documented here and absent from review's Step 4d table. Without
-    this note the mismatch reads as a bug in one of the two surfaces. SPEC-retired-text:
-    execute's review step does invoke it, but only with second-opinion models on."""
-    assert "invokes this agent only when" in _text(_ARBITER)
 
 
 def test_the_two_deferred_three_step_sites_are_still_the_only_ones() -> None:

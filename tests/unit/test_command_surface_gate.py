@@ -75,7 +75,7 @@ def test_tc1_every_template_invocation_is_registered(rendered: Path) -> None:
     # extraction that finds NOTHING, which is exactly how this gate went quiet when the
     # call sites changed spelling. A green gate must mean "checked and clean", never
     # "looked and saw nothing".
-    assert seen > 60, f"extraction looks broken: only {seen} invocations found"  # 88 at 0.64.0
+    assert seen > 30, f"extraction looks broken: only {seen} invocations found"  # 45 after hm-diet
     detail = "\n".join(f"  {k}: {v}" for k, v in sorted(offenders.items()))
     assert not offenders, f"unregistered command-surface invocations in rendered output:\n{detail}"
 
@@ -120,7 +120,7 @@ def test_tc2_guard_is_wired_in_every_guarded_module(
 ) -> None:
     # A verb owned ONLY by another module must trip the guard BEFORE the module's own
     # dispatch — safe for even mutating manual-dispatch modules (the guard returns first).
-    foreign = "boundary" if key == "autopilot" else "on"
+    foreign = "consolidate" if key == "world_model" else "digest"
     rc = _invoke(key, [foreign], monkeypatch)
     err = capsys.readouterr().err
     assert rc == 2, f"{key}: guard not wired — foreign verb {foreign!r} was not redirected"
@@ -255,12 +255,12 @@ def test_tc2_manual_dispatch_registry_matches_source_bidirectionally() -> None:
 
 def test_tc1_classifier_trips_on_unknown_module_and_bad_subcommand() -> None:
     assert _classify_invocation("no_such_module", "x") is not None
-    assert _classify_invocation("autopilot_caps", "totally-bogus") is not None
+    assert _classify_invocation("world_model", "totally-bogus") is not None
     assert _classify_invocation(None, "not-a-typer-alias") is not None
     # valid cases stay None
-    assert _classify_invocation("autopilot_caps", "boundary") is None
-    assert _classify_invocation("autopilot", "on") is None
-    assert _classify_invocation(None, "health") is None
+    assert _classify_invocation("world_model", "digest") is None
+    assert _classify_invocation("memory_md", "consolidate") is None
+    assert _classify_invocation(None, "make") is None
     # unvalidatable runtime tokens (flags / vars) are skipped, not flagged
     assert _classify_invocation("worktree", "--root") is None
     assert _classify_invocation("worktree", "{{ slug }}") is None

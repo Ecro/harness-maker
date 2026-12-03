@@ -938,7 +938,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _attribution_main(opts: argparse.Namespace) -> int:
-    from harness_maker.second_opinion_invoke import resolve_base_root
+    from harness_maker.git_root import resolve_base_root
 
     root = Path(opts.root)
     # Payloads live at the BASE root (`persist_payload` writes there so they survive

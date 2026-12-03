@@ -229,7 +229,8 @@ def test_orphan_sweep_deletes_three_legacy_commands_preserves_user_assets(
     )
 
     # ── 5. Apply the current blueprint via `make --update`. The current
-    # blueprint contains health.md and not the three legacy templates.
+    # blueprint contains spec.md and not the three legacy templates (health.md, the file
+    # that absorbed them, was itself retired in SPEC-hm-diet).
     cp = _run_make_update(project)
     # rc==0 is now required. It used to be `in (0, 1)` because a sweep-KEPT orphan
     # (the user-edited legacy file below) failed verify's content_hash check and exited
@@ -249,7 +250,7 @@ def test_orphan_sweep_deletes_three_legacy_commands_preserves_user_assets(
     assert not (commands / "personalization-audit.md").exists(), (
         "personalization-audit.md should have been ours-clean-swept"
     )
-    assert (commands / "health.md").is_file(), "blueprint-present health.md should be rendered"
+    assert (commands / "spec.md").is_file(), "blueprint-present spec.md should be rendered"
     # R4 — adaptive/overrides.jsonl untouched.
     assert overrides_path.is_file(), "adaptive/overrides.jsonl must survive sweep"
     # The sweep must not touch it. A completed make APPENDS configure-exit records

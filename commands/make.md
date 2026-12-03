@@ -64,7 +64,7 @@ user explicitly changes it.
 
 Right after locale, ask what the user wants to call this project's **world model** — the one
 entry point they talk to while developing (briefing, start or resume work, remember a project
-fact, goals and metrics). Default is **Maker**. Skip this when `.claude/harness.yaml` already
+fact). Default is **Maker**. Skip this when `.claude/harness.yaml` already
 exists: a re-render keeps the existing name (rename it in `.claude/harness.yaml`, then re-run
 `/harness-maker:make`).
 
@@ -76,7 +76,7 @@ Use `AskUserQuestion`, in `$LOCALE`:
 Store the answer as `$WM_NAME`. The invocation handle is derived from the name (lowercase
 `a-z`, `0-9`, single hyphens). When the name yields no handle — e.g. `비비` or `메이커` — ask
 once more for a handle (default `maker`) and store it as `$WM_HANDLE`; otherwise leave
-`$WM_HANDLE` empty. Shipped skill names (`intent-layer`, `project-knowledge`, …) and anything
+`$WM_HANDLE` empty. Shipped skill names (`project-knowledge`, …) and anything
 starting with `hm-` are reserved — the CLI refuses them with a message naming the rule.
 
 Then tell the user, in one line, how to call it: `/<handle>` in Claude Code, `$<handle>` in
@@ -148,21 +148,9 @@ most common reason existing 0.4.x/0.5.0 users return to this command:
   Production increases review coverage and strictness; Side is lighter.
 - **Switch locale** — change the `locale` tag (en/ko/ja/...).
 - **Switch SPEC strictness** — `block` stops on a failed SPEC check; `warn` reports it and continues.
-- **Add a component** — install one extra reviewer / skill / domain pack.
-- **Remove a component** — uninstall one reviewer / skill.
-- **Manage ref_folders** — add, remove, or clear reference document folders
-  that `/hm:research` searches with Grep. Ask the user for new folder paths.
-- **Manage sibling_repos** — add, remove, or clear sibling repo relative paths
-  that provide cross-repo context during research and review.
-- **Manage Second Brain** — enable, disable, or update the Obsidian vault
-  connection. Ask for `vault_path` and `project_id`; dispatches with
-  `--second-brain-vault-path` (pass empty string to disable). Explain that
-  first setup is read-first: stages search configured project memory rather
-  than writing arbitrary vault files; write-capable folders are set later under
-  `second_brain` in `.claude/harness.yaml`.
 - **Full reconfigure** — drive a fresh interview here in the slash command
-  (locale → preset → targets → ref_folders → sibling_repos →
-  second_brain) and dispatch with all flags. No TTY required — works in
+  (locale → preset → targets → focus → checks → grade → domains → wrapup docs →
+  autonomy) and dispatch with all flags. No TTY required — works in
   slash-command context.
   (`--reinterview` typed directly in the prompt also routes here; see section 0.5.)
 - **Audit only** — report status, do not change anything.
@@ -179,24 +167,6 @@ most common reason existing 0.4.x/0.5.0 users return to this command:
 ```
 
 Parse the JSON output. Extract: `stack`, `scale`, `lifecycle`, `detected_checks`.
-
-Then scan for optional external CLIs. This is a **separate, uncached** command on purpose:
-`profile` is served from a 24h cache invalidated only by project-manifest mtime, and
-installing a CLI touches no project manifest — a cached answer would report a tool installed
-five minutes ago as absent.
-
-```bash
-# claude-code:
-!uv run --directory "$plugin_dir" python -m harness_maker.cli detect-tools --json
-# CLI_FALLBACK:
-!harness-maker detect-tools --json
-```
-
-Output shape: `{"codex": {"installed": bool}, "antigravity": {"installed": bool},
-"claude": {"installed": bool}}`. Store as `$DETECTED`. `installed` means **the binary is on
-PATH — it does not mean the user is authenticated** (`codex login` / an authenticated `agy`);
-never phrase it as "ready". If the command is missing or its output does not parse, treat
-every tool as absent and continue — detection is an enhancement, never a gate.
 
 #### 4.2 Compute smart defaults
 
@@ -230,10 +200,6 @@ Use `AskUserQuestion`:
 >   increase confidence and may increase review work; this flow explains the
 >   trade-off without predicting exact review time.
 >
-> **Detected on this machine:** {list each tool in `$DETECTED` with installed / not installed,
-> and add: "installed = binary on PATH; authentication not verified"}. Omit this block
-> entirely when nothing was detected.
->
 > **Set for you — not asked on this path.** These take the values below unless you pick
 > "Adjust a few things" or "Full setup". Render every row; they are what makes the fast path
 > fast, and a user who never sees them cannot know they exist:
@@ -243,16 +209,11 @@ Use `AskUserQuestion`:
 > | `targets` | {targets} | Adjust / hand-edit `.claude/harness.yaml` |
 > | `spec.strictness` | {block for Production, warn for Side} — from the preset | Adjust / hand-edit `.claude/harness.yaml` |
 > | `worktree.enabled` | {true for Production, false for Side} — decides whether every `/hm:` stage runs in `.worktrees/<slug>/` on branch `hm/<slug>` | hand-edit `.claude/harness.yaml` |
-> | `second_opinion.models` | {[] unless the question below is answered} | Adjust / hand-edit `.claude/harness.yaml` |
 > | `autonomy.level` / persistence | **`ask` / persistent `false`** — autopilot is retired (0.64.0), so no stage advances on its own. The level is read only by `/hm:execute`: at `auto_full` it runs a SPEC with no recorded approval; at any other level it stops and asks. | Adjust / hand-edit `.claude/harness.yaml` |
-> | `ref_folders` | (none) | Adjust / hand-edit `.claude/harness.yaml` |
-> | `sibling_repos` | (none) | Adjust / hand-edit `.claude/harness.yaml` |
-> | `second_brain` | disabled | Adjust / hand-edit `.claude/harness.yaml` |
 > | `wrapup_docs` | (none) | Adjust / hand-edit `.claude/harness.yaml` |
 > | `instrumentation.stage_agent_ledger` | inert since 0.64.0 — the stages emit no ledger rows, and a `true` gives one warning per `make` | — |
 > | `loop.enabled` | inert since 0.64.0 — the loop commands no longer render, and a `true` gives one warning per `make`; stages chain by hand | — |
 > | `permissions.deny_dangerous` | `false` — the destructive-command deny baseline is NOT applied | hand-edit `.claude/harness.yaml` |
-> | `toolchains` | {seeded from your manifests: python / node / rust, or empty when none is recognised} — which file types each check command understands. The cross-model review oracle runs a toolchain's checks **only** on the file types it declares, and runs nothing at all on the rest, so a project it cannot recognise gets an honestly-empty oracle rather than another language's tools. Only filled when the key is absent or empty; anything you write is kept. | hand-edit `.claude/harness.yaml` |
 >
 > **Safety receipt preview:**
 > - Generated roots may include `.claude/`, `.codex/`,
@@ -268,51 +229,21 @@ Use `AskUserQuestion`:
 >   settings.json / AGENTS.md / harness.yaml).
 >
 > Options:
-> - **Looks right** — install with these settings. Asks nothing further, *except* one
->   question when a second-opinion CLI was detected above.
+> - **Looks right** — install with these settings. Asks nothing further.
 > - **Adjust a few things** — change specific dimensions
-> - **Full setup** — answer all questions (locale, preset, targets, focus, grade, domains, model, wrapup docs, ref_folders, sibling_repos)
+> - **Full setup** — answer all questions (locale, preset, targets, focus, checks, grade, domains, model, wrapup docs, autonomy)
 
 #### 4.4 Branch on confirm response
 
-**"Looks right"** → branch on `$DETECTED` from section 4.1. **Two paths, and only two:**
-
-- **Nothing detected** (`codex` and `antigravity` both absent) → ask nothing. Jump straight
-  to Section 4.6 (Preview) with smart defaults.
-- **`codex` and/or `antigravity` detected** → ask **exactly one** question with `AskUserQuestion`, then jump to Section 4.6:
-
-  > A cross-model second opinion is available — {name the detected CLIs}. Enabled models cast
-  > a real consensus vote in `/hm:execute`'s review step.
-  >
-  > **This sends the diff under review to that third-party CLI.** It is the only part of this
-  > harness that transmits project content off your machine — everything else is local-only.
-  >
-  > Cost: one CLI call per enabled model on every `/hm:execute` review. Not one call total.
-  >
-  > A missing, unauthenticated, or rate-limited CLI degrades to a warning and a skip, never a
-  > failure. (Detected = the binary is on PATH; whether `codex login` / `agy` auth is current
-  > has not been checked.)
-  >
-  > Options: enable the detected model(s) / enable none — decide later under
-  > `second_opinion.models` in `.claude/harness.yaml`.
-
-  Set `$SECOND_OPINION_MODELS` to the comma-joined selection and pass it as
-  `--second-opinion-models` in Section 4.6's dispatch. Leave the flag off when the user
-  declines.
-
-  This is the **only** question the fast path may ask (one, capped). `targets` is changed under
-  "Adjust a few things".
+**"Looks right"** → ask nothing. Jump straight to Section 4.6 (Preview) with smart defaults.
 
 **"Adjust a few things"** → Use `AskUserQuestion` to ask which dimension(s)
 to change (multi-select: preset, locale, strictness, targets, grade_threshold,
-mechanical_checks, wrapup_docs, ref_folders, sibling_repos, second_brain, second_opinion,
-autonomy). For each selected
+mechanical_checks, wrapup_docs, autonomy). For each selected
 dimension, show an `AskUserQuestion` with the current smart default,
 alternatives, and a one-line trade-off. Then jump to Section 4.6.
 
-`second_opinion` and `autonomy` belong on that list because this is the **only** in-`make`
-path for a user whose CLI was not detected — the common case of installing one a week after
-the harness. They map to `--second-opinion-models` and `--autonomy-level`.
+`autonomy` maps to `--autonomy-level`.
 
 **"Full setup"** → Ask all dimensions in order:
 
@@ -337,37 +268,7 @@ the harness. They map to `--second-opinion-models` and `--autonomy-level`.
    `/hm:wrapup` should update after each work unit (e.g. CHANGELOG.md,
    TODO.md, docs/decisions/index.md)." Semicolon-separated paths relative
    to project root, or "none". Maps to `--wrapup-docs`.
-9. `AskUserQuestion`: **ref_folders** — "Reference documentation folders
-   that `/hm:research` will search with Grep."
-   Show detected sibling dirs (`../docs`, `../specs`, etc.) from `ls ..`
-   as suggestions. Format: `::` separates multiple entries, `;` separates
-   path from glob within an entry (e.g. `../docs::../specs;**/*.pdf`).
-   Default glob: `**/*.{md,txt,pdf}`. DOCX unsupported. "none" to skip.
-   Maps to `--ref-folders`.
-10. `AskUserQuestion`: **sibling_repos** — "Other repositories that form
-   one logical project with this one (e.g. backend + frontend monorepo
-   split). Entering them lets research and review agents cross-reference
-   related code."
-   Suggest sibling dirs visible via `ls ..` that look like git repos.
-   Semicolon-separated relative paths (e.g. `../backend;../mobile`).
-   "none" to skip. Maps to `--sibling-repos`.
-11. `AskUserQuestion`: **Second Brain** — "Connect an Obsidian vault for
-   stage-aware memory? This first setup is read-first: stages read typed notes
-   (decision, preference, failure, reference, project) instead of loading the
-   whole vault or configuring writable folders now."
-   Ask: vault path (absolute or `~`-relative), or "none" to skip.
-   If given: ask project_id (kebab-case, e.g. `my-app`; blank to omit).
-   Maps to `--second-brain-vault-path` and `--second-brain-project-id`.
-   Tell the user that write-capable allowlisted folders are set later under
-   `second_brain` in `.claude/harness.yaml`.
-12. `AskUserQuestion`: **Cross-model second opinion** —
-   "Enable a second-opinion model (Codex and/or Antigravity) to cast a real k-of-N consensus
-   vote in /hm:execute's review? A missing/unauthenticated/rate-limited CLI
-   degrades gracefully (warn + skip)." Multi-select: `codex`, `antigravity`, or none.
-   Prereqs: `codex login` (codex), an authenticated `agy` (antigravity). Before dispatch,
-   `shutil.which` each selected model's CLI (`codex` / `agy`) and warn (non-blocking) if
-   absent. Maps to `--second-opinion-models` (comma-separated; empty disables).
-13. `AskUserQuestion`: **Autonomy level** — autopilot is retired, so this only decides whether
+9. `AskUserQuestion`: **Autonomy level** — autopilot is retired, so this only decides whether
    `/hm:execute` runs a SPEC with no recorded approval: `ask`
    (**the default a fresh install renders** — it stops and asks the DRI) or `auto_full` (it proceeds). Maps to
    `--autonomy-level`.
@@ -482,56 +383,6 @@ to Claude-Code-only.) Adding `codex` renders `AGENTS.md`, `.codex/`, and `.agent
 does **not** delete previously rendered target-specific files — remove them
 manually if you want a clean slate.
 
-#### Add / remove a component
-
-```bash
-# claude-code:
-!uv run --directory "$plugin_dir" python -m harness_maker.cli make "$(pwd)" --add reviewer:security ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
-!uv run --directory "$plugin_dir" python -m harness_maker.cli make "$(pwd)" --remove skill:context-linter ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
-!uv run --directory "$plugin_dir" python -m harness_maker.cli make "$(pwd)" --add-domain tauri ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
-# CLI_FALLBACK:
-!harness-maker make "$(pwd)" --add reviewer:security ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
-!harness-maker make "$(pwd)" --remove skill:context-linter ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
-!harness-maker make "$(pwd)" --add-domain tauri ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
-```
-
-Available reviewers: `code`, and the lens reviewers `security`, `performance`, `concurrency`,
-`ux`, `test`, which render only with `reviewers.fanout: true` in `.claude/harness.yaml`.
-Available skills: see `.claude/harness.yaml` `skills.installed`. Domain
-packs ship: `python` (others get a user-side stub).
-
-#### Manage ref_folders
-
-Ask the user for the new ref_folders value with `AskUserQuestion` (current
-value shown from harness.yaml), then dispatch:
-
-```bash
-# claude-code:
-!uv run --directory "$plugin_dir" python -m harness_maker.cli make "$(pwd)" \
-  --ref-folders "$REF_FOLDERS" ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
-# CLI_FALLBACK:
-!harness-maker make "$(pwd)" --ref-folders "$REF_FOLDERS" ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
-```
-
-`$REF_FOLDERS` uses `::` between entries and `;` between path and glob within
-an entry (e.g. `../docs::../specs;**/*.pdf`). Pass the empty string to clear.
-
-#### Manage sibling_repos
-
-Ask the user for the new sibling_repos value with `AskUserQuestion` (current
-value shown from harness.yaml), then dispatch:
-
-```bash
-# claude-code:
-!uv run --directory "$plugin_dir" python -m harness_maker.cli make "$(pwd)" \
-  --sibling-repos "$SIBLING_REPOS" ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
-# CLI_FALLBACK:
-!harness-maker make "$(pwd)" --sibling-repos "$SIBLING_REPOS" ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
-```
-
-`$SIBLING_REPOS` is semicolon-separated relative paths (e.g. `../backend;../mobile`).
-Pass the empty string to clear.
-
 #### Full reconfigure
 
 Drive the interview here in the slash command via `AskUserQuestion` —
@@ -557,24 +408,7 @@ in turn, then dispatch with all collected flags:
 8. `AskUserQuestion`: **wrapup documents** — semicolon-separated paths to
    docs that `/hm:wrapup` should update (e.g. `CHANGELOG.md;TODO.md`), or
    "none". Maps to `--wrapup-docs`.
-9. `AskUserQuestion`: **ref_folders** — reference doc folders that
-   `/hm:research` searches. Show sibling git repos visible via `ls ..` as
-   suggestions. `::` separates entries, `;` separates path from glob within
-   an entry (e.g. `../docs::../specs;**/*.pdf`). "none" to skip.
-   Maps to `--ref-folders`.
-10. `AskUserQuestion`: **sibling_repos** — other repos forming one logical
-   project (e.g. `../backend;../mobile`). Show sibling git dirs as
-   suggestions. Semicolon-separated relative paths, or "none".
-   Maps to `--sibling-repos`.
-11. `AskUserQuestion`: **Second Brain** — "Connect an Obsidian vault for
-   stage-aware memory?" Ask for vault path (absolute or `~`-relative), or
-   "none" to skip. If given: ask project_id (kebab-case, e.g. `my-app`).
-   Maps to `--second-brain-vault-path` and `--second-brain-project-id`.
-12. `AskUserQuestion`: **Cross-model second opinion** —
-   multi-select `codex`, `antigravity`, or none. Graceful warn+skip on a missing/
-   unauthenticated/rate-limited CLI. `shutil.which` each selected CLI (`codex` / `agy`) and
-   warn (non-blocking) if absent. Maps to `--second-opinion-models` (comma-separated).
-13. `AskUserQuestion`: **Autonomy level** — `ask` (default; `/hm:execute` stops on a SPEC with
+9. `AskUserQuestion`: **Autonomy level** — `ask` (default; `/hm:execute` stops on a SPEC with
    no recorded approval) / `auto_full` (it proceeds). Maps to `--autonomy-level`.
 
 Then dispatch with the collected values:
@@ -586,9 +420,7 @@ Then dispatch with the collected values:
   ${STRICTNESS:+--strictness "$STRICTNESS"} \
   --focus "$FOCUS" --grade-threshold "$GRADE" --domains "$DOMAINS" \
   --mechanical-checks "$CHECKS" --recommended-model "$MODEL" --wrapup-docs "$WRAPUP_DOCS" \
-  --ref-folders "$REF_FOLDERS" --sibling-repos "$SIBLING_REPOS" \
-  --second-brain-vault-path "$SB_VAULT_PATH" --second-brain-project-id "$SB_PROJECT_ID" \
-  --second-opinion-models "$SECOND_OPINION_MODELS" --autonomy-level "$AUTONOMY_LEVEL" \
+  --autonomy-level "$AUTONOMY_LEVEL" \
   ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
 # CLI_FALLBACK:
 !harness-maker make "$(pwd)" \
@@ -596,19 +428,15 @@ Then dispatch with the collected values:
   ${STRICTNESS:+--strictness "$STRICTNESS"} \
   --focus "$FOCUS" --grade-threshold "$GRADE" --domains "$DOMAINS" \
   --mechanical-checks "$CHECKS" --recommended-model "$MODEL" --wrapup-docs "$WRAPUP_DOCS" \
-  --ref-folders "$REF_FOLDERS" --sibling-repos "$SIBLING_REPOS" \
-  --second-brain-vault-path "$SB_VAULT_PATH" --second-brain-project-id "$SB_PROJECT_ID" \
-  --second-opinion-models "$SECOND_OPINION_MODELS" --autonomy-level "$AUTONOMY_LEVEL" \
+  --autonomy-level "$AUTONOMY_LEVEL" \
   ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
 ```
 
-Omit `--second-brain-vault-path` when the user chose "none"; omit
-`--second-brain-project-id` when the user left it blank. Omit
-`--second-opinion-models` / `--autonomy-level` when the user left them at default.
+Omit `--autonomy-level` when the user left it at default.
 Omit all other flags for dimensions the user skipped or left at default.
 
-Existing settings outside these dimensions (workflow naming, anti-rot
-config, etc.) are reused from `.claude/harness.yaml`. For a deeper reset
+Existing settings outside these dimensions (workflow naming
+etc.) are reused from `.claude/harness.yaml`. For a deeper reset
 that re-asks those too, run from a real terminal:
 `harness-maker make <project> --reinterview` (or
 `uv run --directory <plugin_dir> python -m harness_maker.cli make <project> --reinterview`).
@@ -623,30 +451,6 @@ Read `.claude/harness.yaml`, render no files, report:
 
 Use Read + Bash; no CLI invocation.
 
-#### Manage Second Brain
-
-Read `.claude/harness.yaml` for current `second_brain` settings (enabled, vault_path,
-project_id). Show them, explain this is the advanced path after read-first
-setup, then ask:
-
-1. `AskUserQuestion`: vault path — current value shown; enter new path, empty to keep,
-   or "none" to disable.
-2. `AskUserQuestion`: project_id — current value shown; enter new value or blank to keep.
-3. Explain that write-capable folders are constrained by allowlist,
-   Markdown/frontmatter validation, and `project_id` namespace rules.
-
-```bash
-# claude-code:
-!uv run --directory "$plugin_dir" python -m harness_maker.cli make "$(pwd)" \
-  --second-brain-vault-path "$SB_VAULT_PATH" --second-brain-project-id "$SB_PROJECT_ID" ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
-# CLI_FALLBACK:
-!harness-maker make "$(pwd)" \
-  --second-brain-vault-path "$SB_VAULT_PATH" --second-brain-project-id "$SB_PROJECT_ID" ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"}
-```
-
-Pass empty string `""` for `--second-brain-vault-path` to disable. Omit
-`--second-brain-project-id` if the user left it unchanged.
-
 #### Fresh install
 
 ```bash
@@ -656,9 +460,7 @@ Pass empty string `""` for `--second-brain-vault-path` to disable. Omit
   ${STRICTNESS:+--strictness "$STRICTNESS"} \
   --focus "$FOCUS" --grade-threshold "$GRADE" --domains "$DOMAINS" \
   --mechanical-checks "$CHECKS" --recommended-model "$MODEL" --wrapup-docs "$WRAPUP_DOCS" \
-  --ref-folders "$REF_FOLDERS" --sibling-repos "$SIBLING_REPOS" \
-  --second-brain-vault-path "$SB_VAULT_PATH" --second-brain-project-id "$SB_PROJECT_ID" \
-  --second-opinion-models "$SECOND_OPINION_MODELS" --autonomy-level "$AUTONOMY_LEVEL" \
+  --autonomy-level "$AUTONOMY_LEVEL" \
   ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"} \
   --autoloop
 # CLI_FALLBACK:
@@ -667,9 +469,7 @@ Pass empty string `""` for `--second-brain-vault-path` to disable. Omit
   ${STRICTNESS:+--strictness "$STRICTNESS"} \
   --focus "$FOCUS" --grade-threshold "$GRADE" --domains "$DOMAINS" \
   --mechanical-checks "$CHECKS" --recommended-model "$MODEL" --wrapup-docs "$WRAPUP_DOCS" \
-  --ref-folders "$REF_FOLDERS" --sibling-repos "$SIBLING_REPOS" \
-  --second-brain-vault-path "$SB_VAULT_PATH" --second-brain-project-id "$SB_PROJECT_ID" \
-  --second-opinion-models "$SECOND_OPINION_MODELS" --autonomy-level "$AUTONOMY_LEVEL" \
+  --autonomy-level "$AUTONOMY_LEVEL" \
   ${WM_NAME:+--world-model-name "$WM_NAME"} ${WM_HANDLE:+--world-model-handle "$WM_HANDLE"} \
   --autoloop
 ```
@@ -687,17 +487,15 @@ After dispatch, summarize what changed:
 - Backup directory path for recovery
 - What target roots are now active and which previously rendered target files
   were intentionally left in place
-- For Second Brain: whether it is disabled or read-first
 
 Then show a **quick-start** guide:
 
 > **Harness installed.** Verify it first, then try it:
 >
-> **1. Verify — run `/hm:health`.** It is installed correctly when:
+> **1. Verify.** It is installed correctly when:
 > - the `/hm:` commands are listed (if the slash menu is empty, restart the IDE session —
 >   commands are discovered at session start),
-> - the structural layer reports no missing or stale assets,
-> - any advisory lines it prints are about *optional* settings, not missing files.
+> - `/maker` (or the name you chose) answers with a short briefing.
 >
 > **2. Then try:**
 > - `/hm:execute <task>` — implement something with TDD
@@ -771,9 +569,10 @@ Read the JSON and branch on `is_git` / `decision_needed` / `offer_stage` /
   to the **Full reconfigure** branch (section 0.5) which drives
   `AskUserQuestion` here. `--reinterview` from a real terminal still
   works for users who want the full interactive interview that re-asks
-  every dimension (workflows, reviewer enablement, anti-rot, etc.) —
-  the slash-command Full reconfigure covers preset / locale /
-  targets / ref_folders / sibling_repos (not workflows or reviewer enablement).
+  every dimension (workflows, reviewer enablement, etc.) —
+  the slash-command Full reconfigure covers locale / preset / targets / focus /
+  checks / grade / domains / model / wrapup docs / autonomy (not workflows or
+  reviewer enablement).
 - `--preset / --locale / --strictness / --targets / --world-model-name /
   --world-model-handle` are the in-band override flags; prefer these for slash-command-driven reconfiguration since they
   don't need a TTY.

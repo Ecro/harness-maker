@@ -1,6 +1,6 @@
 {#- SPEC-world-model-name: the named front door. Rendered at skills/<handle>/ from this one
-    template. SPEC-maker-front-door-improvements makes it the only entrance to the intent and
-    knowledge procedures (read on demand, never merged in) and carries the decision-capture and
+    template. SPEC-maker-front-door-improvements makes it the only entrance to the project
+    knowledge procedure (SPEC-hm-diet retired the intent layer and /hm:research) (read on demand, never merged in) and carries the decision-capture and
     mid-stage aside rules. SPEC-retired-text IRR-001 removed its autopilot step (0.64.0 retired
     autopilot), reversing IRR-005. Literal strings
     are the PLAN ADR-008 contract (tests/render/test_render_maker_front_door.py); the rendered
@@ -29,7 +29,7 @@
 {%- macro stage(s) -%}{% if is_codex %}`$hm-{{ s }}`{% else %}`/hm:{{ s }}`{% endif %}{%- endmacro -%}
 ---
 name: {{ name }}
-description: "{{ (wm.name ~ " (" ~ inv ~ ") is this project's development front door: briefing, start or resume work, remember a project fact, goals and metrics. Use only when the operator addresses " ~ wm.name ~ " by name or types " ~ inv ~ ", or the World model rule routes a goal, metric, fact, status or resume request here; do not trigger on the bare verbs make, build or fix.") | replace('\\', '\\\\') | replace('"', '\\"') }}"{% if not is_codex %}
+description: "{{ (wm.name ~ " (" ~ inv ~ ") is this project's development front door: briefing, start or resume work, remember a project fact. Use only when the operator addresses " ~ wm.name ~ " by name or types " ~ inv ~ ", or the World model rule routes a fact, status or resume request here; do not trigger on the bare verbs make, build or fix.") | replace('\\', '\\\\') | replace('"', '\\"') }}"{% if not is_codex %}
 allowed-tools: Bash({{ hm }} world_model:*), Bash(tail:*), Bash(grep:*), Bash(printf:*){% endif %}
 ---
 
@@ -61,7 +61,7 @@ Pick ONE row for `$ARGUMENTS`; mixed: record first, then answer.
 | empty, "status", "where are we" | **Briefing** — read-only |
 | "add / fix / investigate X" | **Start** |
 | "continue", "이어서", "resume" | **Resume** |
-| goal, metric, assumption, intent; a fact the code does not show | **Goals and facts** |
+| a fact the code does not show | **Facts** |
 | "what next?", "뭐 하지?" | **Briefing**, then 2–4 one-line options via {{ ask }}. **Start no stage** |
 
 Else answer from the briefing or name the owning {% if is_codex %}`$hm-*` skill{% else %}`/hm:` command{% endif %}.
@@ -70,29 +70,28 @@ Else answer from the briefing or name the owning {% if is_codex %}`$hm-*` skill{
 
 - **tasks** (newest first, ≤ 5; `more` = rest; `parked: true` last): `next_stage` from artifacts;
   `other_session: true` = another session touched it last.
-- **intents.open** (`last`/`target`/`gap`), **recent** commits.
+- **recent** commits.
 - A task's files are in `.worktrees/<slug>/`, not the base; `worktree.enabled` off or digest failure: `work-docs/`, `specs/`.
 
-Answer read-only goal and status questions from the briefing; read a procedure only to change something.
+Answer read-only status questions from the briefing; read a procedure only to change something.
 Reply in at most 8 lines, changed or blocking first. Write nothing here. Never Read `wiki.md`,
 `failures.md` or the span log; grep with `| head -50`.
 
-## Goals and facts
+## Facts
 
-Read `{{ sk }}/intent-layer/SKILL.md` (goals, metrics, intents) or `{{ sk }}/project-knowledge/SKILL.md` (facts) before any write; follow it, including when it asks.
+Read `{{ sk }}/project-knowledge/SKILL.md` before any write; follow it, including when it asks.
 
-A decision or scope change on an in-flight task: write it into that task's most downstream artifact (PLAN, else SPEC, else RESEARCH) before replying.
+A decision or scope change on an in-flight task: write it into that task's most downstream artifact (PLAN, else SPEC) before replying.
 
 ## Start
 
 | Ask | Ends at |
 |---|---|
-| "research X", "X 리서치해줘", "조사해줘" | research |
 | "spec X", "X 스펙 잡자" | spec |
 | "build X", "만들어줘", "고쳐줘" | the full pipeline |
 
-Otherwise unclear → research. Enter {{ stage("research") }} when the end is research, the area
-is unfamiliar or the ask vague, else {{ stage("spec") }}, topic X. One route line: entry, end, why.
+Otherwise unclear → spec. Enter {{ stage("spec") }}, topic X; a vague ask or unfamiliar area is
+the spec interview's to settle. One route line: entry, end, why.
 
 ## Resume
 

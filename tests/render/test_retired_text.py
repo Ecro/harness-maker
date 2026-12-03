@@ -23,40 +23,16 @@ _ARGS = (
     "claude-code,codex",
     "--locale",
     "en",
-    "--second-opinion-models",
-    "codex",
 )
 
-#: Rendered from a touched template, per SPEC AC-001 (and their Codex copies).
+#: Rendered from a touched template, per SPEC AC-001 (and their Codex copies). SPEC-hm-diet
+#: retired the second-opinion agents, /hm:health and intent-layer, and with them AC-002's
+#: replacement texts.
 TOUCHED = (
-    ".claude/agents/consensus-arbiter.md",
-    ".claude/agents/code-verifier.md",
-    ".codex/agents/consensus-arbiter.toml",
-    ".codex/agents/code-verifier.toml",
-    ".claude/commands/hm/health.md",
-    ".claude/skills/intent-layer/SKILL.md",
-    ".agents/skills/intent-layer/SKILL.md",
     ".claude/skills/maker/SKILL.md",
     ".agents/skills/maker/SKILL.md",
     ".claude/settings.json",
     ".codex/hooks.json",
-)
-REPLACEMENTS = (
-    (
-        ".claude/agents/consensus-arbiter.md",
-        # SPEC-hm-cost-p4 AC-007: the trigger no longer promises a severity resolution.
-        "Invoked by the review step of `/hm:execute` to merge the second-opinion voters' findings",
-    ),
-    (
-        ".claude/agents/code-verifier.md",
-        "Findings are proposals; the main session applies them.",
-    ),
-    (".claude/commands/hm/health.md", "## Non-interactive behavior"),
-    (
-        ".claude/skills/intent-layer/SKILL.md",
-        # SPEC-intent-lean: no approval step exists any more; status is the read-only entry.
-        "`hm intent status --json` is read-only and LLM-free",
-    ),
 )
 
 
@@ -92,15 +68,6 @@ def test_ac_001_touched_renders_have_no_retired_token(
         if found:
             hits[rel] = found
     assert hits == {}
-
-
-@pytest.mark.parametrize("preset", PRESETS)
-def test_ac_002_replaced_texts_say_what_runs_now(
-    preset: str, rendered: Callable[[str], Path]
-) -> None:
-    root = rendered(preset)
-    for rel, text in REPLACEMENTS:
-        assert text in (root / rel).read_text("utf-8"), rel
 
 
 def _allowed_tools(text: str) -> list[str]:

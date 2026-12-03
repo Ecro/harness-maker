@@ -7,7 +7,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from harness_maker.interview import _ask_second_brain, answers_from_harness_yaml, interview
+from harness_maker.interview import answers_from_harness_yaml, interview
 from harness_maker.models import (
     Confidence,
     InterviewAnswers,
@@ -15,7 +15,6 @@ from harness_maker.models import (
     ProjectProfile,
     Recommendation,
     RecommendationEvidence,
-    SecondBrainFolder,
     Target,
 )
 from harness_maker.strictness import resolve_strictness
@@ -106,9 +105,7 @@ def test_interview_installs_all_reviewers_and_skills() -> None:
 
 def test_interview_interactive_accepts_recommended(monkeypatch: pytest.MonkeyPatch) -> None:
     """Empty answers ⇒ accept recommended locale/preset/starter/defaults."""
-    # locale, targets, preset, worktree,
-    # ref_folders (blank=skip), sibling_repos (blank=skip),
-    # vault_path (blank=skip), second_opinion (blank=skip/default N).
+    # locale, world-model name, targets, preset, worktree (SPEC-hm-diet retired the rest).
     # next(inputs, "") fallback handles extra prompts gracefully.
     inputs: Iterator[str] = iter(["", "", "", "", "", "", "", "", "", "", ""])
     monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs, ""))
@@ -136,26 +133,6 @@ def test_interview_preset_override_to_production(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs, ""))
     result = interview(_profile(), autoloop_mode=False)
     assert result.preset == Preset.PRODUCTION
-
-
-def test_interview_ref_folders_multiple_with_glob_override(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """User registers two folders, one with a custom glob."""
-    # locale, targets, preset, worktree, ref_folder #1, ref_folder #2 (path;glob),
-    # blank=stop, sibling_repos, vault_path. Three fewer leading blanks than originally: ADR-003
-    # of PLAN-onboarding-interview-ux removed consensus and caching, and SPEC-dev-mode-removal
-    # ADR-007 removed the methodology question.
-    inputs: Iterator[str] = iter(
-        ["", "", "", "", "", "./docs", "../shared ; **/*.md", "", "", ""],
-    )
-    monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs, ""))
-    result = interview(_profile(), autoloop_mode=False)
-    assert len(result.ref_folders) == 2
-    assert result.ref_folders[0].path == "./docs"
-    assert result.ref_folders[0].glob == "**/*.{md,txt,pdf}"
-    assert result.ref_folders[1].path == "../shared"
-    assert result.ref_folders[1].glob == "**/*.md"
 
 
 def test_interview_targets_multi_select_input(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -574,84 +551,6 @@ def test_load_0_11_x_production_yaml_zero_diff_on_legacy_axes(
     assert answers.second_brain.enabled is False
     # mechanical_checks absent → empty list
     assert answers.mechanical_checks == []
-
-
-# ---------------------------------------------------------------------------
-# Phase 3 — Interview folder enforcement (ADR-003 / ADR-004)
-# ---------------------------------------------------------------------------
-
-
-def test_ask_second_brain_proposes_default_folder_with_project_id(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
-) -> None:
-    """When vault_path + project_id are set, the interview enforces a folder entry.
-
-    ADR-003 says folder configuration is enforced at interview entry, with the
-    default proposal from ADR-004 (99_HM/{project_id}/). Accepting the default
-    must produce a writable folder validator can satisfy.
-    """
-    vault = tmp_path / "obsidian-vault"
-    vault.mkdir()
-    inputs = iter(
-        [
-            str(vault),  # vault_path
-            "test-project",  # project_id
-            "",  # accept default folder path (blank → default)
-        ]
-    )
-    monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs, ""))
-
-    cfg = _ask_second_brain()
-
-    assert cfg.enabled is True
-    assert cfg.project_id == "test-project"
-    assert len(cfg.folders) == 1
-    folder = cfg.folders[0]
-    assert isinstance(folder, SecondBrainFolder)
-    assert folder.path == "99_HM/test-project"
-    assert folder.write is True
-
-
-def test_ask_second_brain_skips_folder_when_project_id_absent(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
-) -> None:
-    """No project_id → no default folder (validator requires project_id in path)."""
-    vault = tmp_path / "obsidian-vault"
-    vault.mkdir()
-    inputs = iter(
-        [
-            str(vault),  # vault_path
-            "",  # project_id blank
-        ]
-    )
-    monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs, ""))
-
-    cfg = _ask_second_brain()
-
-    assert cfg.enabled is True
-    assert cfg.project_id == ""
-    assert cfg.folders == []
-
-
-def test_ask_second_brain_accepts_custom_folder_path(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
-) -> None:
-    """User can override the default folder path during interview."""
-    vault = tmp_path / "obsidian-vault"
-    vault.mkdir()
-    inputs = iter(
-        [
-            str(vault),
-            "my-proj",
-            "Projects/my-proj/notes",  # override default
-        ]
-    )
-    monkeypatch.setattr("builtins.input", lambda _prompt: next(inputs, ""))
-
-    cfg = _ask_second_brain()
-
-    assert len(cfg.folders) == 1
-    assert cfg.folders[0].path == "Projects/my-proj/notes"
 
 
 def test_absent_strictness_key_derives_from_the_preset(tmp_path: pathlib.Path) -> None:

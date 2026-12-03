@@ -11,7 +11,7 @@ import yaml
 from tests._overhaul_p1_ref import HEAD_SRC, init_project, run_make
 
 PRESETS = ("Side", "Production")
-STAGES = ("research", "spec", "execute", "wrapup")
+STAGES = ("spec", "execute", "wrapup")  # SPEC-hm-diet retired research
 TOOL = {"claude": "AskUserQuestion", "codex": "request_user_input"}
 _ARGS = ("--autoloop", "--targets", "claude-code,codex", "--locale", "en")
 _SPEC = Path(__file__).resolve().parents[2] / "specs" / "SPEC-choice-cards.machine.yaml"
@@ -50,7 +50,10 @@ def _renders_of(template: str) -> list[tuple[str, str]]:
 
 
 #: Choice sites a later SPEC removed; the golden table stays as approved.
-_RETIRED_SITES = {"h2": "SPEC-maker-resume-no-ask: a resume ask is the consent, no ask first"}
+_RETIRED_SITES = {
+    "h2": "SPEC-maker-resume-no-ask: a resume ask is the consent, no ask first",
+    "l": "SPEC-hm-diet: /hm:research retired",
+}
 
 
 def _sites() -> list[tuple[str, str, str]]:

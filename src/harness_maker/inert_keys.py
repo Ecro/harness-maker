@@ -1,11 +1,16 @@
-"""harness.yaml keys 0.64.0 made inert: one warning each per `make` run (SPEC-hm-overhaul-p1)."""
+"""harness.yaml keys made inert: one warning each per `make` run (overhaul-p1, hm-diet)."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from harness_maker.models import RETIRED_DELEGATION_STAGES
-from harness_maker.synthesize import LENS_REVIEWERS, RETIRED_AGENTS, RETIRED_SKILLS
+from harness_maker.models import RETIRED_DELEGATION_STAGES, interview_deep_gate_defaults
+from harness_maker.synthesize import (
+    HM_DIET_DEFAULT_SKILLS,
+    LENS_REVIEWERS,
+    RETIRED_AGENTS,
+    RETIRED_SKILLS,
+)
 
 
 def _dict(value: object) -> dict[str, Any]:
@@ -53,7 +58,7 @@ def inert_key_warnings(data: dict[str, Any]) -> list[str]:
             "code-reviewer runs."
         )
     skills = _names(_dict(data.get("skills")).get("enabled"))
-    retired_skills = [s for s in skills if s in RETIRED_SKILLS]
+    retired_skills = [s for s in skills if s in RETIRED_SKILLS and s not in HM_DIET_DEFAULT_SKILLS]
     if retired_skills:
         out.append(
             f"skills.enabled: {', '.join(retired_skills)} are retired and do not render; "
@@ -75,5 +80,37 @@ def inert_key_warnings(data: dict[str, Any]) -> list[str]:
     if _dict(data.get("autonomy")).get("autopilot_persistent") is True:
         out.append(
             "autonomy.autopilot_persistent: autopilot is retired; the value is kept and inert."
+        )
+    out.extend(_hm_diet_warnings(data))
+    return out
+
+
+#: `interview.deep_gate` fields nothing reads; `open_ended_cap_by_locale` still caps the spec
+#: interview's follow-ups.
+_DEEP_GATE_INERT = ("eig_epsilon", "confidence_tau", "common_ground")
+
+
+def _hm_diet_warnings(data: dict[str, Any]) -> list[str]:
+    """SPEC-hm-diet AC-008: warn on a non-default value only, because the template always renders
+    some of these keys and presence alone would warn on every fresh harness."""
+    out: list[str] = []
+    if _names(_dict(data.get("second_opinion")).get("models")):
+        out.append(
+            "second_opinion.models: the cross-model second opinion is retired; the value is kept "
+            "and inert."
+        )
+    if _dict(data.get("second_brain")).get("enabled") is True:
+        out.append("second_brain.enabled: Second Brain is retired; the value is kept and inert.")
+    if isinstance(data.get("ref_folders"), list) and data["ref_folders"]:
+        out.append("ref_folders: refdocs search is retired; the value is kept and inert.")
+    if isinstance(data.get("sibling_repos"), list) and data["sibling_repos"]:
+        out.append("sibling_repos: nothing reads sibling repos; the value is kept and inert.")
+    gate = _dict(_dict(data.get("interview")).get("deep_gate"))
+    defaults = interview_deep_gate_defaults()
+    changed = [k for k in _DEEP_GATE_INERT if k in gate and gate[k] != defaults[k]]
+    if changed:
+        out.append(
+            f"interview.deep_gate: {', '.join(changed)} steer nothing; only "
+            "open_ended_cap_by_locale is read. The values are kept and inert."
         )
     return out

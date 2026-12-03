@@ -132,29 +132,6 @@ def test_compute_yaml_diff_no_network(
     assert len(records) == 1
 
 
-def test_personalization_audit_no_network(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Phase 10 audit reader: run_audit performs zero socket calls.
-
-    100% local contract (ADR-005): the audit pipeline reads overrides.jsonl,
-    harness.yaml, the detection cache, and writes last-audit.txt — none of
-    those steps should touch a socket. A regression (e.g. a future cache
-    upgrade pulling in a telemetry-phone-home library) would trip this
-    monkeypatch."""
-    _make_socket_explode(monkeypatch)
-    from harness_maker import personalization_audit as pa
-
-    # Avoid the detection-cache codepath looking at a real user repo.
-    monkeypatch.setattr(pa, "load_or_run", lambda _: None)
-
-    plan = pa.run_audit(tmp_path)
-    # Must complete without raising the socket-trap RuntimeError.
-    assert 0 <= plan.composite_score <= 100
-    assert plan.tier in {"bronze", "silver", "gold", "platinum"}
-
-
 def test_session_start_hook_no_network(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
