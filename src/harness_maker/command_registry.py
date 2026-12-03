@@ -45,36 +45,7 @@ def _s(*names: str) -> frozenset[str]:
 # Verified against source 2026-07-01 (extracted add_parser / manual `sub ==` tokens).
 MODULES: dict[str, ModuleSpec] = {
     # ── argparse-subparser (guarded) ──
-    "autopilot_caps": ModuleSpec("subparser", _s("boundary", "gate-blocked")),
-    # Not a user-facing verb: mutmut runs it as `python -m` around the SPEC's test
-    # command (see spec_mutation._normalised_runner), so it takes the command as argv.
-    "mutation_runner": ModuleSpec("flagonly"),
-    # `question` and `metric` carry sub-verbs; approve/activate/drop/reopen are removed verbs
-    # that stay parseable so they exit 2 with their replacement (SPEC-intent-lean ADR-004).
-    "intent": ModuleSpec(
-        "subparser",
-        _s(
-            "status",
-            "migrate",
-            "metric",
-            "question",
-            "record",
-            "measure",
-            "add",
-            "observe",
-            "resolve",
-            "new",
-            "approve",
-            "activate",
-            "drop",
-            "reopen",
-            "close",
-            "show",
-        ),
-    ),
     "verification_plan": ModuleSpec("subparser", _s("show", "commands")),
-    "autopilot_ledger": ModuleSpec("subparser", _s("smoke", "rollup")),
-    "codex_ledger": ModuleSpec("subparser", _s("emit")),
     "delegation_ledger": ModuleSpec("subparser", _s("record")),
     "stage_agent_ledger": ModuleSpec(
         "subparser", _s("emit", "persist-payload", "coherence", "reconcile")
@@ -84,10 +55,6 @@ MODULES: dict[str, ModuleSpec] = {
         "subparser", _s("escape-candidates", "escape", "seed", "score", "report")
     ),
     "economics": ModuleSpec("subparser", _s("report", "stages", "doctor", "composition")),
-    "iter_receipts": ModuleSpec(
-        "subparser",
-        _s("write", "set-iter-marker", "patch-runtime", "read", "list", "verify"),
-    ),
     "memory_md": ModuleSpec(
         "subparser", _s("append-session", "upsert-wiki", "upsert-failure", "consolidate")
     ),
@@ -95,13 +62,6 @@ MODULES: dict[str, ModuleSpec] = {
     "observability.verification_cache": ModuleSpec(
         "subparser", _s("key", "check", "mark-pass", "explain", "run")
     ),
-    "second_brain": ModuleSpec(
-        "subparser",
-        _s("search", "read", "write", "append", "promote", "patch", "validate"),
-        entry="_cli",
-    ),
-    # flagonly: no subcommand, so guard-exempt — the argparse layer owns its own errors.
-    "second_opinion_invoke": ModuleSpec("flagonly"),
     # SPEC-hm-overhaul-p1 AC-005: one exit code for every deterministic gate.
     "check": ModuleSpec("flagonly"),
     # SPEC-change-card: the owner's card at SPEC approval (`spec`) and at land (`land`).
@@ -128,7 +88,6 @@ MODULES: dict[str, ModuleSpec] = {
             "finalize",
         ),
     ),
-    "spec_mutation": ModuleSpec("subparser", _s("gate", "classify")),
     "spec_need": ModuleSpec(
         "subparser",
         _s(
@@ -169,10 +128,6 @@ MODULES: dict[str, ModuleSpec] = {
             "wt-uuid",
         ),
     ),
-    "codex_adapter": ModuleSpec("manual-dispatch", _s("adapt", "stamp-ids")),
-    # Flag-only (no subcommand): it owns the path filtering that keeps external-model output
-    # off a pre-approved argv, so it must be reachable but has nothing to dispatch on.
-    "second_opinion_oracle": ModuleSpec("flagonly"),
     "proposals": ModuleSpec("subparser", _s("list", "count", "summary")),
     "world_model": ModuleSpec("subparser", _s("digest")),
     "test_runners": ModuleSpec("manual-dispatch", _s("plan", "list")),
@@ -180,16 +135,8 @@ MODULES: dict[str, ModuleSpec] = {
         "manual-dispatch",
         _s("measure", "pin", "oscillation", "complexity", "attribute", "fix-defect-rate"),
     ),
-    "verifier_discrimination": ModuleSpec("manual-dispatch", _s("report", "rounds", "agents")),
     "freeze": ModuleSpec("manual-dispatch", _s("resolve-base", "commit", "read-base", "reap")),
     "spec_quality": ModuleSpec("manual-dispatch", _s("eval")),
-    "refdocs_index": ModuleSpec("manual-dispatch", _s("build"), entry="_cli"),
-    # NEW (Phase 1): down-unified from the Typer `autopilot` toggle. It uses argparse with
-    # a choices-positional, not `if sub ==`, but is deliberately classed manual-dispatch so
-    # T-C2 source-scans it (its `on` mutates a marker) instead of bare-invoking it.
-    # `status` (PLAN-autopilot-advance-noop ADR-002) is dot-form / `hm`-form only — the
-    # Typer alias at :161 stays a backward-compat on/off shim and does NOT gain it.
-    "autopilot": ModuleSpec("manual-dispatch", _s("on", "off", "status", "narrow")),
     # ── Typer host (guard-exempt; T-C1 validates these as `python -m harness_maker.cli X`
     #    and the root `python -m harness_maker X` form via TYPER_ALIASES) ──
     "cli": ModuleSpec(
@@ -200,14 +147,10 @@ MODULES: dict[str, ModuleSpec] = {
             "git-status",
             "git-ignore-roots",
             "prune-backups",
-            "health",
-            "security-scan",
             "remove",
             "profile",
             "detect-tools",
             "verify",
-            "configure-second-brain",
-            "autopilot",
         ),
     ),
     # ── flagonly / stdin / hook / gate (guard-exempt, empty subcommands) ──

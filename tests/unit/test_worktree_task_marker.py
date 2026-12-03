@@ -84,32 +84,6 @@ def test_task_marker_does_not_make_the_session_unstoppable(tmp_path: Path) -> No
     assert worktree.main(["loop-mode-active", str(repo), "--claude-session-id", SESS_A]) == 1
 
 
-def test_loop_gate_stop_hook_ignores_a_task_marker(tmp_path: Path) -> None:
-    """The Stop hook ITSELF — the consumer the exit criterion names.
-
-    The CLI test above shares `marker_dir_has_session` with this path, so a prefix
-    inversion fails both; what only this covers is everything `loop_gate` adds on top —
-    its own `_project_root` resolution and the `stop_hook_active` guard. Citing a
-    mechanism scoped to a different entry point is the same defect class ADR-013's
-    `prune_stale` correction records, one module over.
-    """
-    import json
-
-    from harness_maker.hooks import loop_gate
-
-    repo = _init_repo(tmp_path)
-    wt = worktree.task_create(repo, "alpha", session_uuid="0123456789ab", claude_session_id=SESS_A)
-    payload = json.dumps({"session_id": SESS_A, "cwd": str(repo)})
-    assert loop_gate._stop_hook(payload) == 0
-
-    # Positive control: the SAME session with a real loop marker IS blocked, so the 0
-    # above is a decision and not an unreachable branch.
-    (repo / ".claude" / ".hm-loop-alpha").write_text(
-        loop_marker.format_marker_content(SESS_A, [wt]), encoding="utf-8"
-    )
-    assert loop_gate._stop_hook(payload) == 2
-
-
 def test_task_marker_does_not_enter_loop_ownership(tmp_path: Path) -> None:
     """`_owned_session_uuids` parses the UUID out of the worktree NAME, so the slug must
     match `_WT_NAME_RE` or the assertion is true for any prefix — including the inverted

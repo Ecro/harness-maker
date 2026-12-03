@@ -12,15 +12,15 @@
 > Current release contract (validated from source):
 >
 > <!-- hm-doc-contract:pipeline:start -->
-> **Current pipeline:** `research` → `spec` → `execute` → `wrapup`
+> **Current pipeline:** `spec` → `execute` → `wrapup`
 > <!-- hm-doc-contract:pipeline:end -->
 >
 > <!-- hm-doc-contract:agents:start -->
-> **Current agents:** `code-reviewer`, `code-verifier`, `concurrency-reviewer`, `consensus-arbiter`, `judgment-reviewer`, `performance-reviewer`, `security-reviewer`, `spec-validator`, `stage-delegate`, `test-reviewer`, `trajectory-monitor`, `ux-reviewer`
+> **Current agents:** `code-reviewer`, `concurrency-reviewer`, `judgment-reviewer`, `performance-reviewer`, `security-reviewer`, `spec-validator`, `stage-delegate`, `test-reviewer`, `trajectory-monitor`, `ux-reviewer`
 > <!-- hm-doc-contract:agents:end -->
 >
 > <!-- hm-doc-contract:skills:start -->
-> **Current skills:** `agent-quality-rubric`, `ai-readiness-rubric`, `context-linter`, `intent-layer`, `project-knowledge`, `second-opinion-gate`, `trajectory-monitor`, `world-model`
+> **Current skills:** `project-knowledge`, `trajectory-monitor`, `world-model`
 > <!-- hm-doc-contract:skills:end -->
 >
 > <!-- hm-doc-contract:mechanisms:start -->
@@ -40,18 +40,17 @@
 
 1. [What harness-maker is](#1-what-harness-maker-is)
 2. [Render pipeline](#render-pipeline)
-3. [The four stages](#3-the-four-stages)
+3. [The three stages](#3-the-three-stages)
 4. [`hm check`](#4-hm-check)
 5. [Maker, the front door](#5-maker-the-front-door)
 6. [Per-task worktrees](#6-per-task-worktrees)
 7. [Agents](#agents)
 8. [Skills](#skills)
 9. [Hooks](#9-hooks)
-10. [Memory, intents and the Second Brain](#10-memory-intents-and-the-second-brain)
-11. [Cross-model second opinion](#11-cross-model-second-opinion)
-12. [Other commands](#12-other-commands)
-13. [Key `harness.yaml` settings](#13-key-harnessyaml-settings)
-14. [Retired in 0.64.0](#14-retired-in-0640)
+10. [Memory](#10-memory)
+11. [Other commands](#11-other-commands)
+12. [Key `harness.yaml` settings](#12-key-harnessyaml-settings)
+13. [Retired features](#13-retired-features)
 
 ---
 
@@ -65,7 +64,7 @@ Re-running `make` re-renders from that file and keeps your edits.
 The harness is for production code that keeps being maintained. It keeps what a capable model
 still does not do on its own, and drops what it does:
 
-- **State that outlives a context window**: SPECs, PLANs, REVIEWs, memory and intents are files,
+- **State that outlives a context window**: SPECs, PLANs, REVIEWs and memory are files,
   so the next session starts from them, not from a summary.
 - **A human lock-in**: you approve the SPEC, and every irreversible decision (schema, public API,
   data migration, security boundary, new dependency) waits for you.
@@ -94,8 +93,7 @@ before any overwrite.
 **2. Apply + narrate.** Files are written; the CLI emits a stable `render-summary:` line
 (`files= keep= merge= targets=`) that the slash command turns into a plain-language summary in
 your locale — what changed, what was preserved, the current version. The structural-health scan
-is **quiet when clean** and only goes **loud when there are real P0/P1 findings** (run
-`/hm:health` for the full scan any time).
+is **quiet when clean** and only goes **loud when there are real P0/P1 findings**.
 
 **3. Git disposition — the last mile.** Render isn't "done" until the files are in git the way
 you intend. `harness-maker git-status` inspects the rendered manifest across every selected
@@ -127,26 +125,17 @@ lists what was decided for you.
 `source_template` and `harness_maker_version` in its frontmatter, which is how a re-render tells
 your edits from its own output.
 
-## 3. The four stages
+## 3. The three stages
 
-One task moves through up to four stages in order: `/hm:research` (optional) → `/hm:spec` →
-`/hm:execute` → `/hm:wrapup`. Each stage is self-contained, reads the previous stage's files,
+One task moves through three stages in order: `/hm:spec` → `/hm:execute` → `/hm:wrapup`. Each stage is self-contained, reads the previous stage's files,
 and stops where a person is needed. You type the next stage yourself, or Maker chains them in
 one session (see [§5](#5-maker-the-front-door)). Nothing is pushed unless you ask.
 
 | stage | writes | stops for you when |
 |---|---|---|
-| `/hm:research <topic>` | `work-docs/RESEARCH-<slug>.md` | `--deep` asks 3–5 scoping questions first |
 | `/hm:spec <slug>` | `specs/SPEC-<slug>.md`, `specs/SPEC-<slug>.machine.yaml` | the interview, and SPEC approval |
 | `/hm:execute <slug>` | `work-docs/PLAN-<slug>.md`, tests, code, `work-docs/REVIEW-<slug>-<date>.md` | an unapproved SPEC, a new irreversible decision, a finding left unresolved |
-| `/hm:wrapup <slug>` | memory entries, one commit | a held irreversible decision, intent writes under an exempt SPEC |
-
-### 3.1 `/hm:research` — optional
-
-Gathers what a SPEC needs: the codebase, the project's own record (memory, earlier SPECs, PLANs
-and REVIEWs), current library docs and the web. Every claim carries its `file:line` or URL and
-the snippet behind it. It analyses each approach (assumption, evidence, trade-off, fit, risk) and
-recommends a direction, which the SPEC is free to overrule. No stage requires it.
+| `/hm:wrapup <slug>` | memory entries, one commit | a held irreversible decision |
 
 ### 3.2 `/hm:spec` — what, why, and how to verify
 
@@ -206,7 +195,6 @@ It never commits.
 3. **PLAN** is marked complete.
 4. **Memory.** Durable lessons go to the wiki and the failure log (`hm memory_md`); a failure
    that recurs three times becomes a proposal in `.claude/memory/pending-proposals.md`.
-   Intent observations and metric records are written without asking under an approved SPEC.
 5. **Commit.** One commit whose message has the why, the RED summary, and an `Understanding:`
    block (`<assumption>: <before> -> <after>`, `unknown: …`, `agent-decided: ADR-…`).
    `hm wrapup_land` stages exactly the task's files; a held irreversible decision is shown to
@@ -228,31 +216,28 @@ section per gate:
 | `ac` | every testable AC has a bound test, and it passes |
 | `review` | with `--require-review`, a code change has a REVIEW record |
 | `contract` | no changed path is in the PLAN's `Do not change` list |
-| `security` | no secret or hook injection in a changed file |
-| `cve` | dependency vulnerabilities via OSV (`--offline` skips it and says so) |
 
 Exit codes: `0` ok, `1` a gate failed, `2` usage, `3` degraded (a gate could not run; never a
 pass), `4` the tree changed mid-run, `5` approval missing or invalid. `--red` inverts the AC gate
-for the RED step; `--mutation` adds an opt-in mutation gate. The AC runner is pytest only; on a
+for the RED step. The AC runner is pytest only; on a
 project without pytest, `hm check` says so instead of passing silently.
 
 ## 5. Maker, the front door
 
 Maker is a skill (named at interview time; default `Maker`, typed `/maker`) that is the one entry
 to the project's state: it briefs you on where things stand, starts or resumes a task, records a
-project fact, and manages goals and metrics. It reads a digest from `hm world_model digest` (at
+project fact. It reads a digest from `hm world_model digest` (at
 most 1,500 bytes, always exit 0) instead of re-reading the repo.
 
-**Scope follows the ask.** "research X" ends at research, "spec X" at spec, "build X" or "fix X"
-runs the full pipeline.
+**Scope follows the ask.** "spec X" ends at spec, "build X" or "fix X" runs the full pipeline;
+an unclear ask starts at spec, whose interview settles it.
 
 **Advance rule.** On a full-pipeline start or resume, Maker runs spec → execute → wrapup in the
 same session and stops where a person is needed (the interview, SPEC approval, an irreversible
 decision, an unresolved finding), when the last `hm check` did not exit 0, or when the task has
 `## Queued asks`. It never pushes. Typing a stage yourself always works too.
 
-`intent-layer` and `project-knowledge` are reached only through Maker; they never trigger on
-their own.
+`project-knowledge` is reached only through Maker; it never triggers on its own.
 
 ## 6. Per-task worktrees
 
@@ -279,7 +264,6 @@ have no Bash and no write tools.
 | `spec-validator` | always | `/hm:spec` advisory pass |
 | `judgment-reviewer` | always | `/hm:wrapup` judgment ACs |
 | `security-reviewer`, `concurrency-reviewer`, `test-reviewer`, `performance-reviewer`, `ux-reviewer` | `reviewers.fanout: true`, for names in `reviewers.installed` | dispatched beside `code-reviewer`; findings are merged as a union, not a vote |
-| `code-verifier`, `consensus-arbiter` | `second_opinion.models` is non-empty | the cross-model acceptance gate |
 | `stage-delegate` | `delegation.stages` includes `wrapup` | runs wrapup Steps 1–5 and returns a receipt |
 | `trajectory-monitor` | never (template kept) | — |
 
@@ -288,12 +272,7 @@ have no Bash and no write tools.
 | skill | renders when | what it does |
 |---|---|---|
 | `world-model` | always, at the handle you named | Maker (§5) |
-| `intent-layer` | always | intents: create, observe, measure, close; reached through Maker |
 | `project-knowledge` | always | records a project fact the code does not show; reached through Maker |
-| `context-linter` | always | flags bloated CLAUDE.md, agent and skill files against the preset's limits |
-| `agent-quality-rubric` | always | grades an agent file Platinum to Bronze |
-| `ai-readiness-rubric` | always | scores how ready a repo is for AI work |
-| `second-opinion-gate` | `second_opinion.models` is non-empty | the round-state and acceptance procedure of the review loop |
 | `trajectory-monitor` | never (template kept) | — |
 
 ## 9. Hooks
@@ -305,44 +284,25 @@ Claude Code reads project hooks only from the `hooks` key of `.claude/settings.j
 |---|---|---|---|
 | `SessionStart` | `hooks.sessionid_envfile` | both | exposes the session id to stage shell commands |
 | `SessionStart` | `hooks.sessionstart_drift` | Codex (Claude: the plugin's own `hooks/hooks.json`) | warns when the rendered harness drifted from its templates |
-| `PreToolUse` (Bash) | `gates.permission_gate` | both | blocks dangerous commands such as `curl … \| sh` |
 | `PreToolUse` (Write/Edit) | `gates.worktree_gate` | Claude | blocks base-checkout edits while a task worktree is active |
 | `PreToolUse` (Write/Edit; Codex: `apply_patch`) | `gates.spec_gate` | both | at `spec.strictness: block`, blocks writing a test file that no SPEC references |
-| `PreCompact` | `worktree span-end` | Claude | closes the stage span before compaction |
-| `Stop` | `worktree span-end` | Claude | closes the session's span |
+| `Stop` | `worktree span-end` | Claude | closes the session's span; Maker reads it to spot interrupted work |
 
-## 10. Memory, intents and the Second Brain
+## 10. Memory
 
-- **Memory** (`.claude/memory/`): a wiki of durable project facts and a failure log with
-  occurrence counts. Stages read it with `hm memory_retrieve --topic …`; wrapup writes it with
-  `hm memory_md`. An interrupted `/hm:execute` resumes from the SPEC's `pending_test` flags,
-  the PLAN and the REVIEW file; no session snapshot is kept.
-- **Intents** (`hm intent`): goals with open questions and metrics. Wrapup records observations
-  (`confirms` / `contradicts`) and metric measurements from the task's evidence.
-- **Second Brain** (optional, `second_brain.enabled`): an Obsidian vault shared across projects.
-  Research and execute search it; wrapup promotes only what is durable across projects.
+`.claude/memory/` holds a wiki of durable project facts and a failure log with occurrence counts.
+Stages read it with `hm memory_retrieve --topic …`; wrapup writes it with `hm memory_md`. An
+interrupted `/hm:execute` resumes from the SPEC's `pending_test` flags, the PLAN and the REVIEW
+file; no session snapshot is kept.
 
-## 11. Cross-model second opinion
-
-With `second_opinion.models` set (`codex`, `antigravity`), execute's review also asks the other
-models through `hm second_opinion_invoke`. A finding two voters raise is accepted (k-of-N, K=2);
-a single-voter finding goes to `code-verifier`, which may still accept it. The vote is frozen
-after one call per review. Every failure (missing CLI,
-timeout, bad output) warns and proceeds. Rates come from
-`hm verifier_discrimination report --ledger .claude/observability/second-opinion.jsonl`, never a
-hand count. Details: [second-opinion.md](reference/second-opinion.md).
-
-## 12. Other commands
+## 11. Other commands
 
 | command | what it does |
 |---|---|
 | `/hm:make` | re-render from `harness.yaml` (same as `/harness-maker:make`) |
-| `/hm:health` | structural integrity plus personalization drift audit |
-| `/hm:metrics` | change failure rate, post-merge churn and token spend, from local git and transcripts |
-| `/hm:help` | the command list in your locale |
 | `/hm:uninstall` | removes the generated files after showing what goes and asking you to confirm |
 
-## 13. Key `harness.yaml` settings
+## 12. Key `harness.yaml` settings
 
 | key | effect |
 |---|---|
@@ -353,26 +313,43 @@ hand count. Details: [second-opinion.md](reference/second-opinion.md).
 | `worktree.enabled` | per-task worktrees (§6) |
 | `reviewers.max_review_rounds`, `reviewers.fanout`, `reviewers.installed` | the review loop and lens reviewers |
 | `autonomy.level` | `ask`, `gated`, `auto_safe`, `auto_full`; only `auto_full` lets the spec stage stamp a SPEC, and execute and `hm check` proceed on an unstamped one, without asking |
-| `second_opinion.models` | §11 |
 | `delegation.stages` | `[wrapup]` hands wrapup Steps 1–5 to `stage-delegate` |
-| `second_brain` | §10 |
 | `wrapup_docs` | docs wrapup updates for each change |
 
 Keys of retired features (`loop.*`, `autonomy.autopilot_persistent`, `autonomy.pipeline`, step
-and time caps) stay in the schema and keep their values on re-render, but nothing reads them;
-`loop.enabled` and `autonomy.autopilot_persistent` warn once per `make`.
+and time caps, `second_opinion`, `second_brain`, `ref_folders`, `sibling_repos`,
+`interview.deep_gate` except `open_ended_cap_by_locale`) stay in the schema and keep their values
+on re-render, but nothing reads them; a non-default value warns once per `make`.
 
-## 14. Retired in 0.64.0
+## 13. Retired features
 
-The workflow went from seven stages to four. Retired:
+0.64.0 took the workflow from seven stages to four. Retired:
 
 - **Commands**: `hm:review` (now execute's review step), `hm:verify` (now `hm check`), `hm:loop`
   and `hm:loop-p5-batch` (use the host's `/loop`), `hm:configure`.
-- **Autopilot** auto-advance (Maker's Advance rule replaced it). The `harness-maker autopilot`
-  and `verify` CLI commands still run for old scripts but are hidden from help.
+- **Autopilot** auto-advance (Maker's Advance rule replaced it). The `verify` CLI subcommand
+  still runs for old scripts but is hidden from help; the `autopilot` one did too until the
+  removal below.
 - **Agents**: `stuck`, `security-auditor`, `executor`, `autoloop-coder`.
 - **Skills**: `security-scanner`, `verify-before-completion`, `targeted-test-selection`,
   `conditional-router`, `autoloop-driver`, `refdocs-search`.
 - **Cursor** as a target (0.63.0); leftover `.cursor/` files are removed only when untouched.
 
 A re-render removes the retired files it shipped, and keeps any you edited.
+
+The next release (SPEC-hm-diet) takes it to three. Retired:
+
+- **Commands**: `hm:research` (an unclear ask starts at `/hm:spec`), `hm:health`, `hm:metrics`,
+  `hm:help`; Codex `hm-research`, `hm-help`.
+- **Features**: the cross-model second opinion (`code-verifier`, `consensus-arbiter`,
+  `second-opinion-gate`), the intent layer (`intent-layer`, `hm intent`), Second Brain, the
+  `hm check` security, CVE and mutation sections (`--offline` is kept as a no-op), the
+  `permission_gate` hook, the PreCompact span hook, the rubric skills (`agent-quality-rubric`,
+  `ai-readiness-rubric`, `context-linter`) and the leftover autopilot code.
+- **CLI**: `make --add/--remove/--promote/--add-domain/--audit/--ref-folders/--sibling-repos`,
+  the Second Brain and second-opinion flags, `--autonomy-persistent`; the `health`,
+  `security-scan`, `configure-second-brain` and `autopilot` subcommands.
+- **Observability** is development-only: the analyzers stay in the package, but the rendered
+  harness no longer wires a hook that feeds them.
+
+A retired hook command still installed on a host exits 0 and writes nothing.

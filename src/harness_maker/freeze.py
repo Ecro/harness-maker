@@ -12,8 +12,8 @@ import tempfile
 from pathlib import Path
 
 from harness_maker import command_registry
+from harness_maker.git_root import resolve_base_root
 from harness_maker.io_utils import atomic_write
-from harness_maker.second_opinion_invoke import resolve_base_root
 
 _TIMEOUT = 30
 

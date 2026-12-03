@@ -2,7 +2,47 @@
 
 ## [Unreleased]
 
+### Removed
+
+- **Eight feature groups retired** (SPEC-hm-diet; each chosen by the DRI on a card). The workflow
+  is now three stages: `/hm:spec` → `/hm:execute` → `/hm:wrapup`.
+  - Commands `/hm:research` (an unclear ask now starts at `/hm:spec`, whose interview settles it),
+    `/hm:health`, `/hm:metrics`, `/hm:help`, and Codex `$hm-research`, `$hm-help`.
+  - The cross-model second opinion (`code-verifier`, `consensus-arbiter`, `second-opinion-gate`,
+    `hm second_opinion_invoke`, `hm verifier_discrimination`, the Claude transport).
+  - The intent layer (`intent-layer` skill, `hm intent`); Maker now routes facts, status, start
+    and resume only. A pristine `.claude/intent.yaml` skeleton is removed on re-render; an edited
+    one is kept.
+  - Second Brain (`hm second_brain`, `configure-second-brain`).
+  - `hm check`'s security, CVE and mutation sections (`--mutation` is gone; `--offline` stays as a
+    hidden no-op), with `security_scanner`, `secscan/` and `crawler/`.
+  - The `permission_gate` and PreCompact `span-end` hooks; the rubric skills
+    (`agent-quality-rubric`, `ai-readiness-rubric`, `context-linter`); leftover autopilot and
+    loop code; the `health`, `security-scan`, `configure-second-brain` and `autopilot` CLI
+    subcommands.
+  - `make` options `--add`, `--remove`, `--promote`, `--add-domain`, `--audit`, `--ref-folders`,
+    `--sibling-repos`, the Second Brain and second-opinion flags, and `--autonomy-persistent`.
+    `--autonomy-level` stays: `auto_full` is how unattended runs (the bench) pass an unstamped
+    SPEC.
+  - SessionStart no longer records `harness.yaml` overrides or points at `/hm:health`.
+  - Dead code the removals left behind: `codex_adapter`, the HTTP `cache` module, the
+    `.claude/schemas/` second-opinion schemas, and the `toolchains` row of `make`'s disclosure
+    table (the key is still seeded but nothing reads it).
+- Observability is development-only: the analyzers stay in the package, but the rendered harness
+  wires only `worktree_gate`, `sessionid_envfile`, the Stop `span-end` (Maker's interrupted-work
+  signal) and, at `spec.strictness: block`, `spec_gate`.
+
 ### Changed
+
+- Retired `harness.yaml` keys (`second_opinion`, `second_brain`, `ref_folders`, `sibling_repos`,
+  `interview.deep_gate` except `open_ended_cap_by_locale`) still load and keep their values on
+  re-render; `make` warns once per key with a non-default value. A re-render removes the
+  retired files it shipped and the retired hook entries, and keeps anything you edited; a host
+  that still runs a retired hook command gets exit 0 and no output.
+- The plugin's `/harness-maker:make` no longer offers the add/remove component, ref-folder,
+  sibling-repo or Second Brain menus, the detected-CLI second-opinion question, or their dispatch
+  flags. A `make` (`--update` included) prunes the shipped `Bash(codex exec:*)` and
+  `Bash(agy --sandbox --print:*)` allow rules from `settings.json`.
 
 - `/hm:execute` puts any AC's cases (raising cases too, not only golden rows) into a test that
   already parametrizes the same call, one per line, instead of writing a parallel test

@@ -155,7 +155,7 @@ def _project(tmp_path: Path, literal: str) -> Path:
 
 def _drift(tmp_path: Path, literal: str) -> tuple[Any, list[str]]:
     root = _project(tmp_path, literal)
-    ac = check.run(check.Options(slug="demo", root=root, offline=True))["sections"]["ac"]
+    ac = check.run(check.Options(slug="demo", root=root))["sections"]["ac"]
     return ac.get("golden"), ac.get("golden_drift", {}).get("acs", [])
 
 
@@ -173,12 +173,12 @@ def test_ac_003_flat_rows_need_todays_column_header(tmp_path: Path) -> None:
     root = _project(tmp_path, "[(5430, 1, '2h'), (3601, 2, '1h')]")
     test = root / "tests" / "test_fmt.py"
     test.write_text(FLAT_TEXT + "\n\ndef test_ac_001_fmt():\n    assert True\n", encoding="utf-8")
-    ac = check.run(check.Options(slug="demo", root=root, offline=True))["sections"]["ac"]
+    ac = check.run(check.Options(slug="demo", root=root))["sections"]["ac"]
     assert ac.get("golden_drift", {}).get("acs", []) == []
     test.write_text(
         test.read_text(encoding="utf-8").replace("max_units", "units"), encoding="utf-8"
     )
-    ac = check.run(check.Options(slug="demo", root=root, offline=True))["sections"]["ac"]
+    ac = check.run(check.Options(slug="demo", root=root))["sections"]["ac"]
     assert ac.get("golden_drift", {}).get("acs", []) == ["AC-001"]
 
 

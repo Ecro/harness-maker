@@ -9,10 +9,9 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-PIPELINE: tuple[str, ...] = ("research", "spec", "execute", "review", "verify", "wrapup")
+PIPELINE: tuple[str, ...] = ("spec", "execute", "wrapup")
 MAX_BYTES = 1500
 MAX_TASKS = 5
-MIN_OPEN_INTENTS = 3
 MIN_TASKS = 3
 # Dropped per task, group by group, before the task floor gives way (REVIEW dbe5ddc7). Timing
 # goes first; `other_session` and `interrupted` are never dropped — Briefing shows the first and
@@ -238,67 +237,16 @@ def next_stage(base: Path, slug: str, wt: Path) -> str:
     spec_files = (specs / f"SPEC-{slug}.md").is_file() or (
         specs / f"SPEC-{slug}.machine.yaml"
     ).is_file()
+    # `/hm:research` was retired (SPEC-hm-diet): a new task, or one holding only a hand-written
+    # RESEARCH doc, starts at spec.
     if not (research or spec_files or plan or reviews):
-        return "research"
+        return "spec"
     if not _spec_done(base, slug, wt):
         return "spec"
     if not reviews:
         return "execute"
     # Review and verify were retired in 0.64.0 (SPEC-maker-advance IRR-002).
     return "wrapup"
-
-
-def autopilot_state(base: Path, session_id: str | None) -> dict[str, Any]:
-    """Read the marker without `autopilot.status` — that call migrates and GCs markers (ADR-002)."""
-    from harness_maker import autopilot
-
-    try:
-        path = autopilot.marker_path(base, session_id=session_id or None)
-        if not path.is_file():
-            return {"active": False}
-        marker = autopilot.AutopilotMarker.model_validate(
-            json.loads(path.read_text(encoding="utf-8")), strict=False
-        )
-        fresh = autopilot._freshness(marker.created_at) == "fresh"
-        return {
-            "active": fresh,
-            "level": str(marker.level),
-            "pipeline": [getattr(s, "value", str(s)) for s in marker.pipeline],
-        }
-    except Exception:  # noqa: BLE001
-        return {"unavailable": "autopilot marker unreadable"}
-
-
-def intent_items(base: Path) -> dict[str, Any] | None:
-    """Open goals with their metric's last/target/gap, from `hm intent status --json`."""
-    if not (base / ".claude/intent.yaml").is_file():
-        return None
-    from harness_maker import intent_cli
-
-    try:
-        status = intent_cli.status_report(base)
-    except Exception:  # noqa: BLE001
-        return {"unavailable": "intent status failed"}
-    if not isinstance(status, dict) or status.get("state") == "invalid":
-        return {"unavailable": "intent state invalid"}
-    return {"open": _open_rows(status)}
-
-
-def _open_rows(status: dict[str, Any]) -> list[dict[str, Any]]:
-    """Open goals in status order with their metric fields copied verbatim."""
-    records = status.get("intents") or {}
-    metrics = status.get("metrics") or {}
-    rows: list[dict[str, Any]] = []
-    for oid in status.get("open") or []:
-        record = records.get(oid) if isinstance(records, dict) else None
-        metric_id = record.get("metric_id") if isinstance(record, dict) else None
-        metric = metrics.get(metric_id) if isinstance(metrics, dict) and metric_id else None
-        row: dict[str, Any] = {"id": oid, "metric_id": metric_id}
-        for field in ("last", "target", "gap"):
-            value = metric.get(field) if isinstance(metric, dict) else None
-            row[field] = NO_DATA if value is None else value
-        rows.append(row)
-    return rows
 
 
 def recent_commits(base: Path) -> list[str]:
@@ -349,12 +297,8 @@ def digest(root: Path, session_id: str | None = None) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "tasks": tasks,
             "more": max(0, len(entries) - MAX_TASKS),
-            "autopilot": autopilot_state(base, session_id),
             "recent": recent_commits(base),
         }
-        intents = intent_items(base)
-        if intents is not None:
-            payload["intents"] = intents
         return payload
     except Exception as e:  # noqa: BLE001
         return {"unavailable": f"digest failed: {type(e).__name__}"}
@@ -379,18 +323,9 @@ def _clip_artifact(task: Any) -> Any:
     return {**task, "latest_artifact": {**art, "name": _clip(art["name"], _ID_MAX)}}
 
 
-def _clip_open(row: Any) -> Any:
-    if not isinstance(row, dict):
-        return row
-    return {
-        **row,
-        **{k: _clip(row[k], _ID_MAX) for k in ("id", "metric_id") if isinstance(row.get(k), str)},
-    }
-
-
 def render(payload: dict[str, Any]) -> str:
-    """Compact JSON within MAX_BYTES (ADR-003): clip fields, then drop `recent`, then open
-    intents beyond 3, then clip artifact names, then tasks down to 3, then each task's optional
+    """Compact JSON within MAX_BYTES (ADR-003): clip fields, then drop `recent`, then clip
+    artifact names, then tasks down to 3, then each task's optional
     fields (`last_seen`/`last_stage`, then `latest_artifact`; `other_session` and `interrupted`
     are kept) — past
     that, the old last resort (fewer tasks, then `unavailable`). Never raises."""
@@ -404,19 +339,11 @@ def _render(payload: dict[str, Any]) -> str:
     p = dict(payload)
     if isinstance(p.get("recent"), list):
         p["recent"] = [_clip(str(s), _SUBJECT_MAX) for s in p["recent"]]
-    intents = p.get("intents")
-    # Ids are clipped: an unclipped id alone could push past the cap (9df6b033).
-    if isinstance(intents, dict) and isinstance(intents.get("open"), list):
-        intents = {**intents, "open": [_clip_open(r) for r in intents["open"]]}
-        p["intents"] = intents
     if isinstance(p.get("tasks"), list):
         p["tasks"] = list(p["tasks"])
     text = _dumps(p)
     if _over(text) and "recent" in p:
         p.pop("recent")
-        text = _dumps(p)
-    if _over(text) and isinstance(intents, dict) and isinstance(intents.get("open"), list):
-        p["intents"] = {**intents, "open": intents["open"][:MIN_OPEN_INTENTS]}
         text = _dumps(p)
     if _over(text) and isinstance(p.get("tasks"), list):
         p["tasks"] = [_clip_artifact(t) for t in p["tasks"]]

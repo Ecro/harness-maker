@@ -230,20 +230,9 @@ def test_every_settings_hook_is_silent_as_the_cursor_duplicate(
     out = _run(cmd, root, _cursor_payload(root))
     assert out == ""
     assert _tree(root) == before
-
-
-def test_permission_gate_control_answers_as_the_cursor_copy(tmp_path: Path) -> None:
-    """Same payload, same project — only the host marker differs, and now the gate answers.
-
-    The control was `telemetry` until 0.64.0 and `flush_session` until SPEC-opus55-stale-cuts
-    made each an exit-0 stub. No remaining settings hook writes to the tree on this payload,
-    so the control reads stdout: a `PermissionRequest` always gets a decision line.
-    """
-    root = _marked_project(tmp_path, modules=SETTINGS_MODULES)
-    payload = {**_cursor_payload(root), "hook_event_name": "PermissionRequest"}
-    gate = ["harness_maker.gates.permission_gate"]
-    assert _run(gate, root, payload) == ""
-    assert '"behavior"' in _run(gate, root, payload, HM_HOOK_HOST="cursor")
+    # Its positive control ran `permission_gate` without the host marker until SPEC-hm-diet
+    # made that module an exit-0 stub; the stand-down itself is covered by the
+    # `is_claude_copy_in_cursor` tests above.
 
 
 @pytest.mark.parametrize("module", sorted({c[0] for c in SETTINGS_HOOKS}))

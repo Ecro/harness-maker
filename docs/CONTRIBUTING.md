@@ -18,23 +18,16 @@ harness-maker/
 │   ├── conditional_router.py # M6: file-area → reviewer routing
 │   ├── autoloop_driver.py    # M7: time/iter-bounded loop
 │   ├── worktree.py           # M9: git worktree isolation
-│   ├── security_scanner.py   # M10: 7 security gates
 │   ├── _metrics_io.py        # shared reader for metrics-YYYY-MM-DD.jsonl (ADR-103, 0.7.1)
 │   ├── memory/               # episodic / semantic / profile + _locking.py (ADR-106 re-entrant flock)
-│   ├── secscan/              # hallucination + prod_name_guard gate implementations
 │   ├── drift_monitor.py      # SPEC↔current trajectory drift (ADR-108 fenced LLM judge)
 │   ├── context_lint.py       # M11: render-time context lint
-│   ├── readiness.py          # M5: Health (0-100, 6 dimensions)
-│   ├── agent_quality.py      # M5: Platinum/Gold/Silver/Bronze rubric
-│   ├── crawler/              # M4: 4-source anti-rot crawl
+│   ├── readiness.py          # readiness summary for make and `hm check --harness`
 │   ├── recommendation.py     # M16: Confidence-bucketed recommendation registry (Phase 1/4/8 of PLAN-personalization-depth-2026-05)
 │   ├── detection_cache.py    # M15: profile cache with manifest-mtime + 24h ceiling invalidation
-│   ├── personalization_audit.py # M19: /hm:health personalization-layer rubric runner per ADR-011
-│   ├── rubrics/
-│   │   └── personalization.yaml # locked v0 rubric (L1/L2/L3 formulas + tier boundaries)
 │   └── i18n.py               # locale-first messaging
 ├── templates/                # Jinja2 templates (the harness's payload)
-│   ├── commands/hm/          # /hm:<stage> + health / help / make / metrics / uninstall
+│   ├── commands/hm/          # /hm:<stage> + make / uninstall
 │   ├── skills/<name>/SKILL.md.j2
 │   ├── agents/<name>.md.j2
 │   ├── stages/<stage>.md.j2  # per-stage fragments composed into /hm: commands
@@ -60,7 +53,7 @@ A "skill" is a Jinja2 template under `templates/skills/<name>/SKILL.md.j2` that 
 
 Steps:
 
-1. **Pick a name.** Lowercase, hyphenated, descriptive (e.g. `context-linter`, not `ctxl`).
+1. **Pick a name.** Lowercase, hyphenated, descriptive (e.g. `project-knowledge`, not `ctxl`).
 2. **Create the template.**
 
    ```

@@ -85,9 +85,9 @@ def test_plugin_entry_make_writes_harness_yaml() -> None:
     assert harness_yaml.is_file(), f"missing harness.yaml after plugin-entry make: {harness_yaml}"
 
     # Sanity: the plugin entry must produce the same minimum file count as the
-    # regular CLI entry (≥25 per phase_11_apply gate).
+    # regular CLI entry (≥25 until SPEC-hm-diet; 18 since, Claude-only).
     file_count = sum(1 for _ in (PLUGIN_SANDBOX / ".claude").rglob("*") if _.is_file())
-    assert file_count >= 25, f"plugin-entry make produced {file_count} files, expected ≥25"
+    assert file_count >= 15, f"plugin-entry make produced {file_count} files, expected ≥15"
 
 
 if __name__ == "__main__":

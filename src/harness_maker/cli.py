@@ -12,10 +12,8 @@ from typing import Any
 import typer
 import yaml
 from jinja2 import TemplateError
-from pydantic import ValidationError
 
 from harness_maker import i18n, world_model
-from harness_maker.add_domain import AddDomainError, add_domain, validate_domain_name
 from harness_maker.block_merge import MergeReport
 from harness_maker.interview import (
     CheckConfigError,
@@ -29,22 +27,17 @@ from harness_maker.interview import (
     parse_loop,
     parse_world_model,
 )
-from harness_maker.io_utils import atomic_write, denormalize_home_to_tilde, load_harness_yaml
+from harness_maker.io_utils import atomic_write, load_harness_yaml
 from harness_maker.locate import compare_version
 from harness_maker.locate import resolve as resolve_plugin
 from harness_maker.models import (
-    AutonomyConfig,
     Blueprint,
     InterviewAnswers,
     LoopConfig,
     Preset,
-    RefFolder,
     Target,
     WorldModelConfig,
 )
-from harness_maker.modular_edit import ModularEditError
-from harness_maker.modular_edit import add as modular_add
-from harness_maker.modular_edit import remove as modular_remove
 from harness_maker.profile import profile
 from harness_maker.reconcile import (
     OrphanSweepReport,
@@ -60,17 +53,7 @@ from harness_maker.render import (
     resolve_output_path,
 )
 from harness_maker.synthesize import synthesize
-from harness_maker.telemetry import (
-    compute_yaml_diff,
-    emit_override,
-    now_iso,
-)
 from harness_maker.verify import verify
-
-# Shipped sample packs that come bundled in templates/agents/_standards/<name>.md.j2.
-# When --add-domain matches one of these, no user-side stub is needed because
-# the reviewer Jinja include resolves to the shipped sample.
-_SHIPPED_DOMAIN_SAMPLES: frozenset[str] = frozenset({"python"})
 
 app = typer.Typer(
     help="harness-maker — project-tailored Claude Code harness generator",
@@ -85,30 +68,6 @@ def make(
         help="Target project directory (defaults to cwd)",
     ),
     autoloop: bool = typer.Option(False, "--autoloop", help="Use defaults silently"),
-    audit: bool = typer.Option(False, "--audit", help="Audit existing .claude/ structure"),  # noqa: ARG001
-    add: str | None = typer.Option(
-        None,
-        "--add",
-        help="Add a component (e.g. 'reviewer:security' or 'skill:conditional-router')",
-    ),
-    remove: list[str] = typer.Option(  # noqa: B008
-        default=[],
-        help="Remove a component (e.g. 'reviewer:security'). Repeatable.",
-    ),
-    promote: str | None = typer.Option(  # noqa: ARG001
-        None,
-        "--promote",
-        help="Promote a component to harness",
-    ),
-    add_domain_name: str | None = typer.Option(
-        None,
-        "--add-domain",
-        help=(
-            "Register a domain standards pack (e.g. 'tauri'). Adds the name to "
-            "harness.yaml project.domains; creates a user-side stub for "
-            "non-shipped names. Shipped samples: python."
-        ),
-    ),
     reinterview: bool = typer.Option(
         False,
         "--reinterview",
@@ -191,60 +150,6 @@ def make(
         "--wrapup-docs",
         help="Semicolon-separated doc paths for wrapup to update (e.g. CHANGELOG.md;TODO.md).",
     ),
-    ref_folders_override: str | None = typer.Option(
-        None,
-        "--ref-folders",
-        help=(
-            "Reference doc folders for refdocs-search. '::'-separated entries, each 'path[;glob]'. "
-            "Example: '../docs::../specs;**/*.pdf'"
-        ),
-    ),
-    sibling_repos_override: str | None = typer.Option(
-        None,
-        "--sibling-repos",
-        help="Semicolon-separated relative paths to sibling repos (e.g. '../backend;../frontend').",
-    ),
-    second_brain_vault_path: str | None = typer.Option(
-        None,
-        "--second-brain-vault-path",
-        help=(
-            "Obsidian vault path (absolute or ~-relative) to enable Second Brain. "
-            "Pass empty string '' to disable."
-        ),
-    ),
-    second_brain_project_id: str | None = typer.Option(
-        None,
-        "--second-brain-project-id",
-        help="kebab-case project id for Second Brain namespace isolation.",
-    ),
-    second_opinion_models_override: str | None = typer.Option(
-        None,
-        "--second-opinion-models",
-        help=(
-            "Comma-separated cross-model second-opinion CLIs: 'codex', 'antigravity', "
-            "or 'codex,antigravity'. Empty string '' disables. Unknown model names are "
-            "an error; duplicates are de-duplicated. Omitted → leave existing value."
-        ),
-    ),
-    autonomy_level_override: str | None = typer.Option(
-        None,
-        "--autonomy-level",
-        help=(
-            "Autonomy level: ask | gated | auto_safe | auto_full. Only auto_full lets the "
-            "spec stage stamp a SPEC, and execute and `hm check` proceed on an unstamped one, "
-            "without asking. Omitted → leave existing value."
-        ),
-    ),
-    autonomy_persistent_override: bool | None = typer.Option(
-        None,
-        "--autonomy-persistent/--no-autonomy-persistent",
-        # Retired with autopilot in 0.64.0 (SPEC-hide-retired-cli); still accepted.
-        hidden=True,
-        help=(
-            "Re-arm the autopilot marker each session (persist across sessions). "
-            "Omitted → leave existing value."
-        ),
-    ),
     comprehension_depth_override: str | None = typer.Option(
         None,
         "--comprehension-depth",
@@ -261,6 +166,15 @@ def make(
             "(on) or on the current branch (off). Omitted → keep the existing "
             "value, or the preset default on a fresh install. Turning it OFF is "
             "refused while in-flight task worktrees would be stranded."
+        ),
+    ),
+    autonomy_level_override: str | None = typer.Option(
+        None,
+        "--autonomy-level",
+        help=(
+            "Autonomy level: ask | gated | auto_safe | auto_full. Only auto_full lets the "
+            "spec stage stamp a SPEC, and execute and `hm check` proceed on an unstamped one, "
+            "without asking (unattended runs such as the bench). Omitted → leave existing value."
         ),
     ),
     world_model_name_override: str | None = typer.Option(
@@ -433,15 +347,9 @@ def make(
         recommended_model_override=default_model_override,
         focus_override=focus_override,
         wrapup_docs_override=wrapup_docs_override,
-        ref_folders_override=ref_folders_override,
-        sibling_repos_override=sibling_repos_override,
-        second_brain_vault_path=second_brain_vault_path,
-        second_brain_project_id=second_brain_project_id,
-        second_opinion_models_override=second_opinion_models_override,
-        autonomy_level_override=autonomy_level_override,
-        autonomy_persistent_override=autonomy_persistent_override,
         comprehension_depth_override=comprehension_depth_override,
         worktree_override=worktree_override,
+        autonomy_level_override=autonomy_level_override,
         world_model_name_override=world_model_name_override,
         world_model_handle_override=world_model_handle_override,
     )
@@ -459,14 +367,6 @@ def make(
     from harness_maker.profile import seed_toolchains
 
     a = a.model_copy(update={"toolchains": seed_toolchains(list(a.toolchains), target)})
-    if add_domain_name is not None:
-        try:
-            validate_domain_name(add_domain_name)
-        except AddDomainError as e:
-            typer.echo(f"--add-domain failed: {e}", err=True)
-            raise typer.Exit(code=1) from e
-        if add_domain_name not in a.domains:
-            a.domains.append(add_domain_name)
     # Phase 6 (ADR-008): make-time enablement preflight for EXISTING harnesses.
     # `--reinterview` bypasses the answers_from_harness_yaml round-trip, so an
     # explicit on-disk opt-out/opt-in would be lost and the preset default would
@@ -480,33 +380,11 @@ def make(
         # both `--worktree/--no-worktree` and the fresh `_ask_worktree` answer, inverting
         # the documented CLI-flag > disk > preset-default precedence on exactly the
         # existing harnesses the migration targets.)
-        # `--reinterview` skips `answers_from_harness_yaml`, so `_parse_autonomy` never runs;
-        # combined with the non-tty auto-flip to `autoloop_mode` above, an EXISTING project
-        # that set `level: gated` / `autopilot_persistent: false` — the off-switch the README
-        # documents — would be rebuilt from the promoted class default and then auto-armed
-        # every session by the SessionStart hook.
-        #
-        # GATED, unlike the `feature_branch_workflow` re-apply above, and the difference is
-        # the point: that flag is never interview-asked, so re-applying it unconditionally
-        # loses nothing. Autonomy IS asked. An unconditional re-apply here ran AFTER
-        # `_ask_autonomy` and AFTER `_apply_dimension_overrides`, so it silently discarded
-        # both a fresh interview answer and an explicit `--autonomy-level` — inverting
-        # `--reinterview`'s own "ask me fresh" contract. Fire only when nobody was asked and
-        # no flag was given.
-        _asked = not effective_autoloop
-        _flagged = autonomy_level_override is not None or autonomy_persistent_override is not None
-        if not _asked and not _flagged:
-            _disk_autonomy = pre_yaml_body.get("autonomy")
-            if isinstance(_disk_autonomy, dict):
-                a = a.model_copy(update={"autonomy": _parse_autonomy(_disk_autonomy)})
-            else:
-                # Absent block on an EXISTING harness is the absent-case escalation
-                # `_parse_autonomy` is explicitly pinned against: a project rendered before
-                # the `autonomy:` key existed (or one whose block was hand-deleted) never
-                # expressed a preference, and a silent re-render must not answer for it.
-                a = a.model_copy(
-                    update={"autonomy": AutonomyConfig(level="gated", autopilot_persistent=False)}
-                )
+        # The interview no longer asks `autonomy` (SPEC-hm-diet); keep the on-disk block so
+        # `--reinterview` does not rewrite it to the default, unless `--autonomy-level` was given.
+        _disk_autonomy = pre_yaml_body.get("autonomy")
+        if isinstance(_disk_autonomy, dict) and autonomy_level_override is None:
+            a = a.model_copy(update={"autonomy": _parse_autonomy(_disk_autonomy)})
     # PLAN-plan-interview-comprehension ADR-002, `--reinterview` arm. `--reinterview` sets
     # `reused = None`, so `answers_from_harness_yaml` — and with it the read-side overlay
     # that ADR-002 exists to provide — never runs, and `interview()` cannot re-ask because
@@ -618,15 +496,12 @@ def make(
     from harness_maker.worktree import _ensure_harness_gitignore
 
     _ensure_harness_gitignore(target)
-    # SPEC-intent-world-model-objective-layer S1: the intent skeleton is created once and
-    # never overwritten — write-if-absent, keyed on existence, no LLM-authored content.
-    from harness_maker.intent import write_skeleton_if_absent
-
-    write_skeleton_if_absent(target_dotclaude / "intent.yaml")
     # ADR-005 orphan sweep — delete blueprint-orphaned ours-clean files
     # (legacy commands removed by /hm:make --update). Uses full_bp (with
     # KEEP entries intact) so user-preserved files survive. Runs AFTER
-    # render so the manifest is up-to-date for the classifier.
+    # render so the manifest is up-to-date for the classifier. The pristine intent skeleton
+    # goes first, or the sweep would report it KEPT a line before it is deleted.
+    _retire_intent_skeleton(target)
     sweep_report = sweep_orphans(target, full_bp)
     _emit_orphan_sweep_report(sweep_report)
     # ADR-005 (PLAN-permission-deny-and-hooks-wiring): retire the now-unrendered
@@ -651,34 +526,6 @@ def make(
             typer.echo(f"VERIFY ERROR: {err}", err=True)
         raise typer.Exit(code=1)
 
-    # Phase 6 — modular installer hooks. Run AFTER the base make completes
-    # so the installer mutates the freshly-rendered tree.
-    if add:
-        try:
-            rendered = modular_add(add, target_dotclaude)
-        except ModularEditError as e:
-            typer.echo(f"--add failed: {e}", err=True)
-            raise typer.Exit(code=1) from e
-        typer.echo(f"--add applied: {rendered}")
-    for remove_spec in remove:
-        try:
-            removed_path = modular_remove(remove_spec, target_dotclaude)
-        except ModularEditError as e:
-            typer.echo(f"--remove failed: {e}", err=True)
-            raise typer.Exit(code=1) from e
-        typer.echo(f"--remove applied: {removed_path}")
-
-    if add_domain_name is not None and add_domain_name not in _SHIPPED_DOMAIN_SAMPLES:
-        # User-authored pack: render the skeleton at user side so they can fill
-        # in the rules. Shipped names skip this — their content is already
-        # inlined into reviewers via the Jinja include.
-        try:
-            stub = add_domain(target, add_domain_name)
-        except AddDomainError as e:
-            typer.echo(f"--add-domain failed: {e}", err=True)
-            raise typer.Exit(code=1) from e
-        typer.echo(f"--add-domain stub created: {stub}")
-
     typer.echo(f"harness applied to {target_dotclaude} ({len(bp.files)} files)")
     # Stable machine-parseable summary line for the slash render narrative to parse.
     typer.echo(
@@ -687,20 +534,11 @@ def make(
     )
     _emit_install_summary(a, bp)
     _emit_post_make_readiness(target, a.preset, is_fresh=not was_existing)
-    _emit_refdocs_index_build(target, a.ref_folders)
 
     # SPEC-retired-wiring: `make` no longer writes `[profiles.cheap|deep]` (the retired loop's
     # profiles) into ~/.codex/config.toml; profiles a user already has are left alone.
     if Target.CODEX in a.targets:
         _emit_codex_hook_trust_notice(target)
-
-    # Phase 9 — record axis-level overrides for Phase 10 audit. Failure
-    # here MUST NOT block the install: telemetry is a best-effort
-    # observability signal (ADR-005). Wrap broadly, swallow, log.
-    try:
-        _emit_configure_exit_overrides(target, pre_yaml_body)
-    except Exception as e:  # noqa: BLE001 — diagnostic, never fail the make
-        typer.echo(f"telemetry: override capture skipped ({e})", err=True)
 
 
 @app.command("locate")
@@ -1048,7 +886,7 @@ def _emit_install_summary(
         typer.echo("\nQuick start:")
         typer.echo("  /hm:spec <task>          — lock what to build and how to verify it")
         typer.echo("  /hm:execute <task>       — tests first, then code, then one review")
-        typer.echo("  /hm:health               — check the harness health")
+        typer.echo("  /hm:wrapup <task>        — verify, record and land the change")
         typer.echo(
             "  /hm:make                 — re-render after a plugin update or a harness.yaml edit"
         )
@@ -1088,54 +926,6 @@ def _load_harness_yaml_body(yaml_path: Path) -> dict[str, Any]:
     return {}
 
 
-def _telemetry_disabled(yaml_body: dict[str, Any]) -> bool:
-    """Read ``adaptive.disable_telemetry`` from a parsed harness.yaml body.
-
-    Defensive: any non-dict / non-bool shape → False (telemetry on) so we
-    fail SAFE for the audit (better to record one extra noisy event than
-    silently swallow legitimate signal). The pydantic AdaptiveConfig
-    schema enforces the bool elsewhere; this helper just tolerates
-    pre-Phase-1 yamls that may lack the block entirely.
-    """
-    adaptive = yaml_body.get("adaptive")
-    if not isinstance(adaptive, dict):
-        return False
-    value = adaptive.get("disable_telemetry", False)
-    return value is True
-
-
-def _emit_configure_exit_overrides(
-    target: Path,
-    pre_yaml_body: dict[str, Any],
-) -> None:
-    """Diff pre-run vs post-run harness.yaml and emit one record per leaf change.
-
-    Why post-make capture (not earlier interception): pre/post compare
-    captures every mutation path — CLI flags, interview answers,
-    domain-add, foreign-config import — without re-implementing each.
-    The dedup key shared with SessionStart prevents double-record when
-    a user commits the change and starts a new session right after.
-    """
-    yaml_path = target / ".claude" / "harness.yaml"
-    post_yaml_body = _load_harness_yaml_body(yaml_path)
-    # First install: no prior state to diff against (every key would
-    # spuriously become a "configure-exit override" of None → value).
-    # Capture starts on the second invocation, when /hm:configure is
-    # actually doing what it's named for.
-    if not pre_yaml_body:
-        return
-    disabled = _telemetry_disabled(post_yaml_body) or _telemetry_disabled(pre_yaml_body)
-    ts = now_iso()
-    records = compute_yaml_diff(
-        pre_yaml_body,
-        post_yaml_body,
-        ts,
-        source="configure-exit",
-    )
-    for record in records:
-        emit_override(record, target, disable_telemetry=disabled)
-
-
 def _write_harness_manifest(target_dotclaude: Path, written: list[Path]) -> None:
     """Write .harness-manifest.json listing all rendered file paths.
 
@@ -1161,30 +951,6 @@ def _write_harness_manifest(target_dotclaude: Path, written: list[Path]) -> None
     manifest_path = target_dotclaude / ".harness-manifest.json"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write(manifest_path, json.dumps(manifest, indent=2) + "\n")
-
-
-def _emit_refdocs_index_build(target: Path, ref_folders: list[RefFolder]) -> None:
-    """Build docs_index.yaml so the refdocs-search skill has metadata to triage with.
-
-    No-op when no ref_folders were registered. Failures are swallowed with a
-    user-visible note — the index can always be rebuilt via
-    ``python -m harness_maker.refdocs_index build``.
-    """
-    if not ref_folders:
-        return
-    try:
-        from harness_maker.refdocs_index import build as build_refdocs_index
-
-        result = build_refdocs_index(target, ref_folders)
-    except Exception as e:  # noqa: BLE001 — diagnostic, never fail the make
-        typer.echo(f"\n(refdocs index skipped: {type(e).__name__}: {e})")
-        return
-    typer.echo(
-        f"\nref_folders index: {result.entry_count} entries → "
-        f"{result.index_path.relative_to(target)}",
-    )
-    for w in result.warnings:
-        typer.echo(f"  warn: {w}")
 
 
 def _emit_codex_hook_trust_notice(target: Path) -> None:
@@ -1235,7 +1001,7 @@ def _emit_post_make_readiness(target: Path, preset: Preset, *, is_fresh: bool = 
     if is_fresh:
         p0p1 = [a for a in plan.actions if a.priority in ("P0", "P1")]
         if not p0p1:
-            typer.echo("\nstructural-health: clean (no P0/P1) — run /hm:health for the full scan.")
+            typer.echo("\nstructural-health: clean (no P0/P1).")
             return
         typer.echo("\n" + "─" * 64)
         typer.echo(f"Structural-health: {len(p0p1)} P0/P1 finding(s) need attention")
@@ -1244,8 +1010,7 @@ def _emit_post_make_readiness(target: Path, preset: Preset, *, is_fresh: bool = 
             typer.echo(f"  [{a.priority}] {a.dimension} :: {a.summary}")
             typer.echo(f"        → {a.suggestion}")
         typer.echo("\nNext steps:")
-        typer.echo("  • Run /hm:health for the full 2-layer scan + unified dashboard.")
-        typer.echo("  • Fix P0 items first.")
+        typer.echo("  • Fix P0 items first, then re-run /harness-maker:make --update.")
         return
 
     typer.echo("\n" + "─" * 64)
@@ -1253,7 +1018,6 @@ def _emit_post_make_readiness(target: Path, preset: Preset, *, is_fresh: bool = 
     typer.echo("─" * 64)
     typer.echo(render_terminal_summary(plan, max_actions=5))
     typer.echo("\nNext steps:")
-    typer.echo("  • Run /hm:health for the full 2-layer scan + unified dashboard.")
     typer.echo("  • Walk the action list above; fix P0 items first.")
 
 
@@ -1400,6 +1164,26 @@ def _ask_keep_legacy_isolation(legacy_on: bool) -> bool:
     return answer in {"y", "yes"}
 
 
+def _build_autonomy_override(level: str, existing: object) -> object:
+    """`--autonomy-level` sets only the level; every other field is kept from ``existing``,
+    because `extra_deny` is an additive deny baseline a silent reset would subtract."""
+    from harness_maker.models import ASK_LEVEL, OPERATIONAL_LEVELS, AutonomyConfig, normalize_level
+
+    valid_levels = (*OPERATIONAL_LEVELS, ASK_LEVEL)
+    normalized = str(normalize_level(level))
+    if normalized not in valid_levels:
+        typer.echo(
+            f"--autonomy-level invalid: {level!r} (valid: {', '.join(valid_levels)})", err=True
+        )
+        raise typer.Exit(code=1)
+    base = (
+        existing
+        if isinstance(existing, AutonomyConfig)
+        else AutonomyConfig(level="gated", autopilot_persistent=False)
+    )
+    return base.model_copy(update={"level": normalized})
+
+
 def _apply_dimension_overrides(
     answers: InterviewAnswers,
     *,
@@ -1413,15 +1197,9 @@ def _apply_dimension_overrides(
     recommended_model_override: str | None = None,
     focus_override: str | None = None,
     wrapup_docs_override: str | None = None,
-    ref_folders_override: str | None = None,
-    sibling_repos_override: str | None = None,
-    second_brain_vault_path: str | None = None,
-    second_brain_project_id: str | None = None,
-    second_opinion_models_override: str | None = None,
-    autonomy_level_override: str | None = None,
-    autonomy_persistent_override: bool | None = None,
     comprehension_depth_override: str | None = None,
     worktree_override: bool | None = None,
+    autonomy_level_override: str | None = None,
     world_model_name_override: str | None = None,
     world_model_handle_override: str | None = None,
 ) -> InterviewAnswers:
@@ -1514,45 +1292,8 @@ def _apply_dimension_overrides(
         update["default_model"] = recommended_model_override
     if wrapup_docs_override is not None:
         update["wrapup_docs"] = [d.strip() for d in wrapup_docs_override.split(";") if d.strip()]
-    if ref_folders_override is not None:
-        update["ref_folders"] = _parse_ref_folders_flag(ref_folders_override)
-    if sibling_repos_override is not None:
-        update["sibling_repos"] = [
-            r.strip() for r in sibling_repos_override.split(";") if r.strip()
-        ]
-    if second_brain_vault_path is not None:
-        from harness_maker.models import SecondBrainConfig  # noqa: PLC0415
-
-        if second_brain_vault_path == "":
-            update["second_brain"] = SecondBrainConfig()
-        else:
-            existing_id = answers.second_brain.project_id
-            update["second_brain"] = SecondBrainConfig(
-                enabled=True,
-                vault_path=denormalize_home_to_tilde(second_brain_vault_path),
-                project_id=(
-                    second_brain_project_id if second_brain_project_id is not None else existing_id
-                ),
-            )
-    elif second_brain_project_id is not None and answers.second_brain.enabled:
-        from harness_maker.models import SecondBrainConfig  # noqa: PLC0415
-
-        existing = answers.second_brain
-        update["second_brain"] = SecondBrainConfig(
-            enabled=existing.enabled,
-            vault_path=existing.vault_path,
-            project_id=second_brain_project_id,
-            folders=list(existing.folders),
-        )
-
-    if second_opinion_models_override is not None:
-        update["second_opinion"] = _build_second_opinion_override(
-            second_opinion_models_override, answers.second_opinion
-        )
-    if autonomy_level_override is not None or autonomy_persistent_override is not None:
-        update["autonomy"] = _build_autonomy_override(
-            autonomy_level_override, autonomy_persistent_override, answers.autonomy
-        )
+    if autonomy_level_override is not None:
+        update["autonomy"] = _build_autonomy_override(autonomy_level_override, answers.autonomy)
     # ADR-003/004. Unlike the READ path, an explicit flag is refused rather than
     # normalized: a flag is a deliberate act with a human present, so substituting a
     # different value would leave the user believing they set what they typed.
@@ -1678,50 +1419,6 @@ def _apply_dimension_overrides(
     return result
 
 
-def _build_second_opinion_override(raw: str, existing: object) -> object:
-    """Build a SecondOpinionConfig from --second-opinion-models (ADR-009/010).
-
-    Empty string → models=[] (disabled). Unknown model name → typer.Exit(1). Duplicates are
-    de-duplicated. Per-model sub-configs + the reviewer allowlist are preserved from `existing`.
-    A selected model whose CLI is not on PATH triggers a loud, non-blocking warning (ADR-010).
-    """
-    import shutil
-
-    from harness_maker.models import SECOND_OPINION_MODELS, SecondOpinionConfig
-
-    requested = [m.strip() for m in raw.split(",") if m.strip()]
-    seen: set[str] = set()
-    models: list[str] = []
-    for m in requested:
-        if m not in SECOND_OPINION_MODELS:
-            valid = ", ".join(SECOND_OPINION_MODELS)
-            typer.echo(f"--second-opinion-models invalid: {m!r} (valid: {valid})", err=True)
-            raise typer.Exit(code=1)
-        if m not in seen:
-            seen.add(m)
-            models.append(m)
-    # Presence check (ADR-010) — warn-only, never blocks.
-    _cli_for = {"codex": "codex", "antigravity": "agy"}
-    for m in models:
-        if shutil.which(_cli_for[m]) is None:
-            typer.echo(
-                f"[warn] second-opinion model {m!r} enabled but its CLI "
-                f"({_cli_for[m]!r}) is not on PATH — it will degrade to a graceful "
-                f"skip at review/plan time until installed/authenticated.",
-                err=True,
-            )
-    # Preserve the existing agents allowlist + per-model sub-configs.
-    if isinstance(existing, SecondOpinionConfig):
-        return SecondOpinionConfig(
-            models=models,  # type: ignore[arg-type]
-            agents=list(existing.agents),
-            failure_policy=existing.failure_policy,
-            codex=existing.codex,
-            antigravity=existing.antigravity,
-        )
-    return SecondOpinionConfig(models=models)  # type: ignore[arg-type]
-
-
 def _resolve_comprehension_depth(override: str | None, answers: InterviewAnswers) -> str:
     """CLI flag > harness.yaml > default, with the flag refused rather than normalized.
 
@@ -1747,83 +1444,6 @@ def _resolve_comprehension_depth(override: str | None, answers: InterviewAnswers
         if isinstance(current, str) and current in COMPREHENSION_DEPTHS:
             return current
     return DEFAULT_COMPREHENSION_DEPTH
-
-
-def _build_autonomy_override(
-    level: str | None, persistent: bool | None, existing: object
-) -> object:
-    """Build an AutonomyConfig from --autonomy-level / --autonomy-persistent (ADR-009).
-
-    `--autonomy-level` alone enables autopilot (persistence defaults off unless explicitly set).
-    An invalid level → typer.Exit(1). Fields not overridden are preserved from `existing`.
-    """
-    from harness_maker.models import (
-        ASK_LEVEL,
-        OPERATIONAL_LEVELS,
-        AutonomyConfig,
-        normalize_level,
-    )
-
-    # `ask` is a valid COMMITTED level (it is the default), so the config surface must be
-    # able to set it — it is only the RUNTIME surfaces (`autopilot on --level`, the ledger's
-    # smoke probe) that must refuse it, because a marker cannot hold a meta-level. Rejecting
-    # it here meant `/hm:configure` and a scripted `--update` could not return a harness to
-    # its own default once it left it.
-    valid_levels = (*OPERATIONAL_LEVELS, ASK_LEVEL)
-    # Accept the legacy spelling and demote it rather than erroring: a scripted
-    # `--update` carrying an old harness's level must not fail the whole make.
-    level = None if level is None else str(normalize_level(level))
-    if level is not None and level not in valid_levels:
-        typer.echo(
-            f"--autonomy-level invalid: {level!r} (valid: {', '.join(valid_levels)})",
-            err=True,
-        )
-        raise typer.Exit(code=1)
-    # Pinned gated (ADR-013 class): this branch is the "project has no valid autonomy
-    # block" fallback, and the docstring above promises persistence defaults OFF. A bare
-    # construction would inherit the promoted class default and break that promise.
-    base = (
-        existing
-        if isinstance(existing, AutonomyConfig)
-        else AutonomyConfig(level="gated", autopilot_persistent=False)
-    )
-    new_level = level if level is not None else base.level
-    new_persistent = persistent if persistent is not None else base.autopilot_persistent
-    # Preserve EVERY non-overridden field (review P1): `pipeline` is user-customizable and
-    # `extra_deny` is a security-relevant additive deny baseline — dropping either silently
-    # resets user config / subtracts a guard.
-    return AutonomyConfig(
-        level=new_level,
-        pipeline=list(base.pipeline),
-        step_cap=base.step_cap,
-        time_cap_min=base.time_cap_min,
-        extra_deny=list(base.extra_deny),
-        autopilot_persistent=new_persistent,
-    )
-
-
-def _parse_ref_folders_flag(raw: str) -> list[object]:
-    """Parse --ref-folders value into a list of RefFolder dicts for model_copy.
-
-    Format: '::'-separated entries, each entry is 'path[;glob]'.
-    Example: '../docs::../specs;**/*.pdf'
-
-    Absolute paths under $HOME are re-prefixed with ``~`` for portability
-    across machines (see ``denormalize_home_to_tilde``).
-    """
-    from harness_maker.models import RefFolder
-
-    out: list[object] = []
-    for entry in raw.split("::"):
-        entry = entry.strip()
-        if not entry:
-            continue
-        path_part, _, glob_part = entry.partition(";")
-        path_part = denormalize_home_to_tilde(path_part.strip())
-        glob = glob_part.strip() or "**/*.{md,txt,pdf}"
-        if path_part:
-            out.append(RefFolder(path=path_part, glob=glob))
-    return out
 
 
 def _retire_stale_hooks_json(project_root: Path, blueprint: Blueprint) -> None:
@@ -1911,6 +1531,33 @@ def _warn_removed_cursor_inputs(
         )
     for line in cursor_retire.agent_model_warnings(disk_yaml):
         typer.echo(line, err=True)
+
+
+#: sha256 of every `.claude/intent.yaml` skeleton `make` ever wrote (the intent layer's
+#: `SKELETON`, all revisions). SPEC-hm-diet retired the layer; only a byte-identical, untouched
+#: skeleton is deleted, so a file the user filled in stays.
+_INTENT_SKELETON_SHA256: frozenset[str] = frozenset(
+    {
+        "09002198d484863c84da8f6f6cf439451b38471fc50e8d8c3655543f5919408c",
+        "7e836f59749baef2055d94e1556841a2c3166b1395003427f94eba669e2c7105",
+        "7efae2ed6d74113213845646460004bccd441576158ac8302b94b8eae668384d",
+        "c1976653d68eeb80a80d35a60b274553a01e5b7f07edbb6e1eb3d5582d8ac945",
+        "e73b9166a1e41e042b64e9aaf5b75036dde20e01f09ff1b3045b9c7174529000",
+        "f24e6005e45959b16a64a9c0026838855b550efa910b3211840cdac2dc22dbb9",
+    }
+)
+
+
+def _retire_intent_skeleton(project_root: Path) -> None:
+    """Delete `.claude/intent.yaml` when it is still the untouched skeleton `make` wrote."""
+    path = project_root / ".claude" / "intent.yaml"
+    try:
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return
+    if digest in _INTENT_SKELETON_SHA256:
+        path.unlink(missing_ok=True)
+        typer.echo("retired .claude/intent.yaml (the untouched intent skeleton)")
 
 
 def _retire_cursor_leftovers(project_root: Path, sweep_report: OrphanSweepReport) -> None:
@@ -2117,214 +1764,6 @@ def _emit_reconcile_report(
             )
         if bits:
             typer.echo(f"  MERGE_BLOCK: {path} — {'; '.join(bits)}")
-
-
-_HEALTH_TARGET = typer.Argument(
-    Path("."),
-    help="Project root (the directory containing .claude/).",
-)
-
-
-def _personalization_section_from_plan(plan: object) -> dict[str, Any]:
-    """Map ``PersonalizationPlan`` → dashboard third-section dict (ADR-006).
-
-    Centralised so the integration test can compare bytes built from the
-    same helper against bytes written into dashboard.md. Lives here (not in
-    ``personalization_audit``) because the module is intentionally
-    UNCHANGED per ADR-006 hard rule — wiring belongs to the consumer.
-    """
-    from harness_maker.personalization_audit import PersonalizationPlan
-
-    if not isinstance(plan, PersonalizationPlan):
-        return {
-            "composite": 0,
-            "tier": "bronze",
-            "layers": {},
-            "action_items": [],
-        }
-    return {
-        "composite": plan.composite_score,
-        "tier": plan.tier,
-        "layers": dict(plan.layer_scores),
-        "action_items": [item.model_dump() for item in plan.actions],
-    }
-
-
-@app.command("health")
-def health_cmd(
-    target: Path = _HEALTH_TARGET,
-    model: str = typer.Option(
-        "claude-sonnet-4-6",
-        "--model",
-        help=(
-            "Fallback model for cache diagnostics, used only for turns whose own "
-            "model is absent. Thresholds resolve per turn, not per window."
-        ),
-    ),
-    update_dashboard: bool = typer.Option(
-        True,
-        "--update-dashboard/--no-update-dashboard",
-        help="Write the rendered two-section dashboard.md.",
-    ),
-    json_output: Path | None = typer.Option(  # noqa: B008
-        None,
-        "--json-output",
-        help=(
-            "Write structural L1+L3 JSON to this path. Used by the slash "
-            "command flow to feed Claude-native personalization evaluation; "
-            "the slash template edits dashboard.md in place after this run."
-        ),
-    ),
-    session_id: str | None = typer.Option(
-        None,
-        "--session-id",
-        help=(
-            "This Claude session's id, forwarded by the rendered command as "
-            '--session-id "$HM_SESSION_ID". TRI-STATE: omitted = the probe was never '
-            "wired (a stale render); empty = wired and the value was genuinely absent "
-            "(a degraded session); non-empty = healthy. The value cannot be read from "
-            "the environment — the SessionStart hook sets it as an unexported shell "
-            "variable, so os.environ never sees it."
-        ),
-    ),
-) -> None:
-    """Run the two /hm:health layers and write the unified dashboard.
-
-    Layer 1 — structural (ai_readiness L1+L3, /hm:health Step 1).
-    Layer 2 — personalization (personalization_audit.run_audit, ADR-011
-              rubric UNCHANGED).
-
-    ADR-0007 (2026-05-22) supersedes ADR-0006: the external_risks layer was
-    removed after runtime evidence showed 91% noise. CVE detection survives
-    via secscan/dependency_cves.py consumed by /hm:verify.
-    """
-    from harness_maker.ai_readiness import run_structural
-    from harness_maker.observability.dashboard import write_dashboard
-    from harness_maker.personalization_audit import run_audit
-
-    target = target.resolve()
-    preset = _read_preset(target / ".claude" / "harness.yaml") or Preset.SIDE
-
-    if json_output is not None:
-        import json
-
-        scores = {
-            "structural": run_structural(target, preset=preset, model=model, session_id=session_id),
-        }
-        json_output.parent.mkdir(parents=True, exist_ok=True)
-        json_output.write_text(json.dumps(scores, indent=2), encoding="utf-8")
-        typer.echo(f"Structural scores written to {json_output}")
-        typer.echo(
-            "(Personalization pending — the /hm:health slash template "
-            "evaluates ADR-011 rubric and edits dashboard.md in place)",
-        )
-        return
-
-    structural = run_structural(target, preset=preset, model=model, session_id=session_id)
-    personalization_plan = run_audit(target)
-    personalization = _personalization_section_from_plan(personalization_plan)
-
-    typer.echo(
-        f"health: structural={structural['score']}/100 "
-        f"personalization={personalization['composite']}/100 "
-        f"(tier: {personalization['tier']})",
-    )
-
-    if update_dashboard:
-        dashboard_path = write_dashboard(
-            target,
-            structural,
-            personalization,
-        )
-        typer.echo(f"Dashboard updated: {dashboard_path}")
-
-
-def _read_preset(harness_yaml: Path) -> Preset | None:
-    """Best-effort preset extraction; returns None on any failure."""
-    if not harness_yaml.is_file():
-        return None
-    import yaml as _yaml
-
-    try:
-        text = harness_yaml.read_text(encoding="utf-8")
-    except OSError:
-        return None
-    try:
-        for doc in _yaml.safe_load_all(text):
-            if isinstance(doc, dict) and "preset" in doc:
-                try:
-                    return Preset(doc["preset"])
-                except (ValueError, TypeError):
-                    return None
-    except _yaml.YAMLError:
-        return None
-    return None
-
-
-def _read_harness_config(harness_yaml: Path) -> dict[str, object] | None:
-    """Best-effort harness.yaml body extraction for commands that need policy."""
-    if not harness_yaml.is_file():
-        return None
-    import yaml as _yaml
-
-    try:
-        text = harness_yaml.read_text(encoding="utf-8")
-    except OSError:
-        return None
-    try:
-        for doc in _yaml.safe_load_all(text):
-            if isinstance(doc, dict) and "generated_by" not in doc:
-                return doc
-    except _yaml.YAMLError:
-        return None
-    return None
-
-
-@app.command("security-scan")
-def security_scan_cmd(
-    target: Path = typer.Argument(  # noqa: B008
-        default_factory=Path.cwd,
-        help="Project root to scan.",
-    ),
-    force: bool = typer.Option(
-        False,
-        "--force",
-        help="Rescan even when a fresh cached scan exists (the light check's uncached scan).",
-    ),
-) -> None:
-    """Run the bundled security scanner and print a compact summary."""
-    from collections import Counter
-
-    from harness_maker.security_scanner import scan_all_with_status
-
-    target = target.resolve()
-    harness_config = _read_harness_config(target / ".claude" / "harness.yaml")
-    findings, status = scan_all_with_status(target, harness_config=harness_config, force=force)
-    by_severity = Counter(f.severity for f in findings)
-
-    typer.echo(f"Security scan: {len(findings)} finding(s)")
-    for gate, state in sorted(status.items()):
-        typer.echo(f"{gate}: {state}")
-    if by_severity:
-        bits = [f"{severity}={count}" for severity, count in sorted(by_severity.items())]
-        typer.echo("Severity: " + ", ".join(bits))
-    for finding in findings[:20]:
-        typer.echo(
-            f"  {finding.severity} {finding.category} "
-            f"{finding.file}:{finding.line} — {finding.evidence}",
-        )
-    if len(findings) > 20:
-        typer.echo(f"  ... {len(findings) - 20} more")
-
-    policy = "warn"
-    if isinstance(harness_config, dict):
-        security = harness_config.get("security")
-        if isinstance(security, dict):
-            on_finding = security.get("on_finding")
-            if isinstance(on_finding, dict) and on_finding.get("high") == "block":
-                policy = "block"
-    if policy == "block" and any(f.severity in {"high", "P0"} for f in findings):
-        raise typer.Exit(code=1)
 
 
 @app.command("remove")
@@ -2751,248 +2190,12 @@ def _emit_verify_text(
 verify_stage = verify_stage_cmd
 
 
-@app.command("configure-second-brain")
-def configure_second_brain_cmd(
-    target: Path = typer.Argument(  # noqa: B008
-        default_factory=Path.cwd,
-        help="Target project directory (defaults to cwd)",
-    ),
-    check: bool = typer.Option(
-        False,
-        "--check",
-        help="Emit JSON state guidance for the slash command to render.",
-    ),
-    add_folder: str | None = typer.Option(
-        None,
-        "--add-folder",
-        help=(
-            "Add a writable Second Brain folder entry to harness.yaml. Path is "
-            "vault-relative and must contain project_id (see ADR-004)."
-        ),
-    ),
-) -> None:
-    """Inspect or extend Second Brain configuration (ADR-003 dispatch surface).
-
-    The slash command ``/hm:configure`` calls this subcommand with ``--check``
-    to inspect state, then dispatches user intent through ``--add-folder`` on
-    a second invocation. Pure stdin/stdout — no AskUserQuestion (slash command
-    owns the user interaction; this command only manipulates files).
-    """
-    from harness_maker.io_utils import load_harness_yaml
-    from harness_maker.models import SecondBrainConfig, SecondBrainFolder
-
-    yaml_path = target / ".claude" / "harness.yaml"
-    if not yaml_path.exists():
-        typer.echo(
-            json.dumps({"error": f"no harness.yaml at {yaml_path}"}),
-            err=True,
-        )
-        raise typer.Exit(code=2)
-    raw = load_harness_yaml(yaml_path)
-    sb_block: dict[str, Any] = raw.get("second_brain") or {}
-    try:
-        cfg = SecondBrainConfig.model_validate(sb_block)
-    except Exception as exc:  # noqa: BLE001 — surface YAML validation issues
-        typer.echo(json.dumps({"error": f"invalid second_brain block: {exc}"}), err=True)
-        raise typer.Exit(code=2) from exc
-
-    if check:
-        default_suggestion = f"99_HM/{cfg.project_id}" if cfg.project_id else ""
-        guidance = {
-            "enabled": cfg.enabled,
-            "vault_path": cfg.vault_path,
-            "project_id": cfg.project_id,
-            "folders_empty": len(cfg.folders) == 0,
-            "folder_count": len(cfg.folders),
-            "default_suggestion": default_suggestion,
-        }
-        typer.echo(json.dumps(guidance))
-        return
-
-    if add_folder is not None:
-        cleaned = add_folder.strip()
-        if not cleaned:
-            typer.echo(json.dumps({"error": "--add-folder requires a path"}), err=True)
-            raise typer.Exit(code=2)
-        existing_folders = sb_block.get("folders", []) or []
-        if any(isinstance(f, dict) and f.get("path") == cleaned for f in existing_folders):
-            typer.echo(json.dumps({"already_present": cleaned, "folder_count": len(cfg.folders)}))
-            return
-        new_folder = SecondBrainFolder(path=cleaned, read=True, write=True)
-        merged_folders = [*existing_folders, new_folder.model_dump(mode="json")]
-        updated = SecondBrainConfig.model_validate({**sb_block, "folders": merged_folders})
-        new_body_yaml = yaml.safe_dump(
-            {**raw, "second_brain": updated.model_dump(mode="json")},
-            sort_keys=False,
-            allow_unicode=True,
-        )
-        # Preserve the provenance frontmatter shape while recomputing content_hash
-        # — otherwise the reconciler sees a stale hash and treats harness.yaml as
-        # user-modified, blocking future re-renders (REVIEW-2026-05-17 finding).
-        text = yaml_path.read_text(encoding="utf-8")
-        frontmatter_block = ""
-        if text.startswith("---\n"):
-            end = text.find("\n---\n", 4)
-            if end != -1:
-                raw_fm_text = text[len("---\n") : end]
-                fm_data = yaml.safe_load(raw_fm_text) or {}
-                if isinstance(fm_data, dict):
-                    fm_data["content_hash"] = hashlib.sha256(
-                        new_body_yaml.encode("utf-8")
-                    ).hexdigest()
-                    frontmatter_block = (
-                        "---\n"
-                        + yaml.safe_dump(
-                            fm_data,
-                            sort_keys=False,
-                            allow_unicode=True,
-                            default_flow_style=False,
-                        )
-                        + "---\n"
-                    )
-                else:
-                    frontmatter_block = text[: end + len("\n---\n")]
-        atomic_write(yaml_path, frontmatter_block + new_body_yaml)
-        typer.echo(json.dumps({"added": cleaned, "folder_count": len(updated.folders)}))
-        return
-
-    typer.echo(
-        json.dumps({"error": "pass --check or --add-folder"}),
-        err=True,
-    )
-    raise typer.Exit(code=2)
-
-
 @app.command(hidden=True)
 def _version() -> None:
     """Print version (hidden command, forces multi-command mode)."""
     from harness_maker import __version__
 
     typer.echo(__version__)
-
-
-# Module-level alias for the 0.13.0 surface check
-# (``'health' in dir(harness_maker.cli)``). The typer-registered name
-# is kebab-case; exposing snake-case lets external tools introspect the
-# surface without poking at typer internals. ADR-0007 removed
-# ``health_finalize`` in 0.22.3.
-health = health_cmd
-
-
-@app.command("autopilot", hidden=True)
-def autopilot_cmd(
-    action: str = typer.Argument(
-        ...,
-        help=(
-            "'on' enables autopilot this session; 'off' disables; 'status' prints the JSON; "
-            "'narrow' shortens this session's pipeline to end at --until."
-        ),
-    ),
-    level: str = typer.Option(
-        "auto_safe",
-        "--level",
-        help="Autonomy level when turning on: gated | auto_safe | auto_full.",
-    ),
-    pipeline: str | None = typer.Option(
-        None,
-        "--pipeline",
-        help="Comma-separated stage sequence (default: the 7 atomic stages).",
-    ),
-    root: Path | None = typer.Option(  # noqa: B008
-        None,
-        "--root",
-        help="Project root containing .claude/. Defaults to cwd.",
-    ),
-    force: bool = typer.Option(
-        False,
-        "--force",
-        help="Take over a live marker owned by another session (ADR-010).",
-    ),
-    until: str | None = typer.Option(
-        None,
-        "--until",
-        help="With 'narrow': the last stage to auto-advance to.",
-    ),
-    session_id: str | None = typer.Option(
-        None,
-        "--session-id",
-        help=(
-            'Claude session id, normally "$HM_SESSION_ID". Must be passed explicitly: '
-            "the SessionStart hook writes it UNEXPORTED, so os.environ never carries it "
-            "(PLAN-sessionid-env-propagation ADR-001)."
-        ),
-    ),
-) -> None:
-    """Retired in 0.64.0; no rendered stage uses it. Toggles the per-session `.hm-autopilot` marker.
-
-    Flag-driven only (CLAUDE.md checkpoint 4): the slash command collects intent and
-    dispatches here. Writes/clears the session-scoped marker; the marker is gitignored
-    and keyed to this session's UUID so it never leaks to collaborators or other sessions.
-    """
-    from harness_maker import autopilot
-
-    root = root or Path.cwd()
-
-    if action == "status":
-        # Same payload as `hm autopilot status` — the two surfaces are one command with two
-        # spellings, and this one shipped without `status` while gaining `--force` in the
-        # same change. `resolve_toggle_config` exists precisely so they cannot drift; the
-        # action table needed the same treatment. (Note the side effect: `status` GCs a
-        # TTL-stale marker, so this is not a pure read on either surface.)
-        typer.echo(json.dumps(autopilot.status(root, session_id=session_id)))
-        return
-    if action == "off":
-        # Shared with the dot-form entry so the two spellings cannot drift: `off` now
-        # REFUSES to report success when it cleared nothing and other keyed markers are
-        # still armed (review round 1, SR-1 — the documented kill switch had become a
-        # silent no-op for exactly the invocation the README documents).
-        def _emit(message: str, err: bool) -> None:
-            typer.echo(message, err=err)
-
-        rc = autopilot._cli_off(root, session_id=session_id or None, emit=_emit)
-        if rc:
-            raise typer.Exit(rc)
-        return
-    if action == "narrow":
-        if not until:
-            typer.echo(json.dumps({"narrowed": False, "reason": "narrow requires --until <stage>"}))
-            return
-        typer.echo(json.dumps(autopilot.narrow(root, until=until, session_id=session_id or None)))
-        return
-    if action != "on":
-        typer.echo(
-            f"autopilot: unknown action {action!r} (expected 'on', 'off', 'status' or 'narrow')",
-            err=True,
-        )
-        raise typer.Exit(2)
-
-    # Validate every input BEFORE touching the marker via the SHARED helper (ADR-003) so
-    # the Typer alias and the dot-form `python -m harness_maker.autopilot` entry can never
-    # drift. A failed `on` neither writes a partial marker nor leaves a stale prior one.
-    try:
-        level_v, stages = autopilot.resolve_toggle_config(level, pipeline)
-    except ValueError as exc:
-        typer.echo(f"autopilot: {exc}", err=True)
-        raise typer.Exit(2) from None
-    try:
-        marker = autopilot.write(
-            root,
-            level=level_v,
-            pipeline=stages,
-            force=force,
-            claude_session_id=session_id or None,
-        )
-    except autopilot.MarkerOwnedByAnotherSessionError as exc:
-        # Mirrors `autopilot.main`'s exit 3. `write` grew this raise for ADR-010 and only
-        # one of its two callers was updated — this shim is the documented `harness-maker
-        # autopilot on` surface, so the gap surfaced as a raw traceback with no --force
-        # escape.
-        typer.echo(f"autopilot: {exc}", err=True)
-        raise typer.Exit(3) from None
-    except ValidationError as exc:
-        typer.echo(f"autopilot: invalid config ({exc})", err=True)
-        raise typer.Exit(2) from None
-    typer.echo(f"autopilot: on (level={marker.level}, {len(marker.pipeline)} stages)")
 
 
 def main() -> None:

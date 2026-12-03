@@ -204,20 +204,6 @@ def test_ac_007_wiki_template_documents_fact_and_supersedes(locale: str) -> None
     assert "Supersedes:" in wiki
 
 
-# ── /hm:help row (ADR-006, validator C11) ────────────────────────────────────
-
-
-@pytest.mark.parametrize("locale", ["en", "ko"])
-def test_help_lists_project_knowledge(locale: str) -> None:
-    files = _render(Preset.PRODUCTION, TARGET_SETS["all"], locale=locale)
-    claude_help = files[".claude/commands/hm/help.md"]
-    codex_help = files[".agents/skills/hm-help/SKILL.md"]
-    assert "| project-knowledge |" in claude_help
-    assert "@project-knowledge" not in claude_help
-    assert "| project-knowledge |" in codex_help
-    assert "$project-knowledge" in codex_help
-
-
 # ── Codex P1 19b3f7f1f0100b4f (REVIEW 2026-09-19): exact-slug check before a new slug ──
 
 

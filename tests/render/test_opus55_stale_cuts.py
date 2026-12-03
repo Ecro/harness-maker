@@ -37,6 +37,35 @@ LATER_REMOVED = frozenset(
         ".agents/skills/intent-layer/references/workflow-feedback.md",
     }
 )
+#: Paths SPEC-hm-diet removed: the research/health/metrics/help commands, the rubric skills and
+#: rubrics, context-linter, and the intent layer.
+HM_DIET_REMOVED = frozenset(
+    {
+        ".agents/skills/agent-quality-rubric/SKILL.md",
+        ".agents/skills/agent-quality-rubric/agents/openai.yaml",
+        ".agents/skills/ai-readiness-rubric/SKILL.md",
+        ".agents/skills/ai-readiness-rubric/agents/openai.yaml",
+        ".agents/skills/context-linter/SKILL.md",
+        ".agents/skills/context-linter/agents/openai.yaml",
+        ".agents/skills/hm-help/SKILL.md",
+        ".agents/skills/hm-research/SKILL.md",
+        ".agents/skills/intent-layer/SKILL.md",
+        ".agents/skills/intent-layer/agents/openai.yaml",
+        ".claude/commands/hm/health.md",
+        ".claude/commands/hm/help.md",
+        ".claude/commands/hm/metrics.md",
+        ".claude/commands/hm/research.md",
+        ".claude/intent.yaml",
+        ".claude/rubrics/agent_prompt.yaml",
+        ".claude/rubrics/claude_md.yaml",
+        ".claude/rubrics/repair_guard_force.yaml",
+        ".claude/rubrics/skill.yaml",
+        ".claude/skills/agent-quality-rubric/SKILL.md",
+        ".claude/skills/ai-readiness-rubric/SKILL.md",
+        ".claude/skills/context-linter/SKILL.md",
+        ".claude/skills/intent-layer/SKILL.md",
+    }
+)
 RUBRIC_SKILLS = ("agent-quality-rubric", "ai-readiness-rubric", "context-linter")
 _PHASES = ("Phase 3 stub", "Phase 6", "Phase 9")
 STUBS = {
@@ -123,7 +152,9 @@ def test_ac_002_fresh_render_is_the_0655_set_minus_the_retired_paths(
     # The recorded list holds the render's date-stamped orphan log; drop it on both sides.
     reference = {p for p in PATHS_0655[preset] if not p.startswith(_RERENDER_STATE)}
     assert reference >= RETIRED_PATHS
-    assert _paths(fresh[(preset, "en")]) == reference - RETIRED_PATHS - LATER_REMOVED
+    assert (
+        _paths(fresh[(preset, "en")]) == reference - RETIRED_PATHS - LATER_REMOVED - HM_DIET_REMOVED
+    )
 
 
 def test_ac_003_worktree_isolator_is_a_retired_name() -> None:
@@ -134,9 +165,10 @@ def test_ac_003_worktree_isolator_is_a_retired_name() -> None:
     assert not (Path(render.__file__).parent / "templates" / "skills" / name).exists()
     warnings = inert_key_warnings({"skills": {"enabled": [name, "intent-layer"]}})
     assert any(name in w and "retired" in w for w in warnings), warnings
+    # SPEC-hm-diet retired the rubric skills this SPEC kept.
     for rubric in RUBRIC_SKILLS:
-        assert rubric in synthesize._ALL_SKILLS
-        assert rubric in interview._ALL_SKILLS
+        assert rubric not in synthesize._ALL_SKILLS
+        assert rubric in synthesize.RETIRED_SKILLS
 
 
 @pytest.mark.parametrize("preset", PRESETS)
@@ -148,10 +180,10 @@ def test_ac_004_no_session_hook_and_no_hot_tier(
     assert [k for k, cmds in commands.items() if any("flush_session" in c for c in cmds)] == []
     assert [k for k, cmds in commands.items() if not cmds] == []
     settings = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
-    groups = settings["hooks"]["PreCompact"]
-    assert sorted(g["matcher"] for g in groups) == ["auto", "manual"]
-    for group in groups:
-        assert any("worktree span-end" in h["command"] for h in group["hooks"]), group
+    # SPEC-hm-diet retired the PreCompact span-end; Stop keeps the one span-end.
+    assert "PreCompact" not in settings["hooks"]
+    stop = settings["hooks"]["Stop"]
+    assert any("worktree span-end" in h["command"] for g in stop for h in g["hooks"]), stop
     for rel in (".claude/commands/hm/execute.md", ".agents/skills/hm-execute/SKILL.md"):
         text = (root / rel).read_text(encoding="utf-8")
         assert "Hot tier" not in text, rel

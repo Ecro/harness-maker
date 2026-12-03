@@ -26,15 +26,15 @@ visible. Implementation completion and trial outcome are separate.
 
 ### World model front door (Maker)
 
-The world model (intent layer + project knowledge + task state) has one front
+The world model (project knowledge + task state) has one front
 door: a router skill named at onboarding (default `Maker`, handle `maker`),
 rendered from `templates/skills/world-model/SKILL.md.j2` at
-`.claude/skills/<handle>/` and `.agents/skills/<handle>/`. `intent-layer` and
-`project-knowledge` are not model-invocable (`disable-model-invocation: true`;
-Codex `agents/openai.yaml` with `allow_implicit_invocation: false`); Maker Reads
-their SKILL.md before any write, and typing their names still runs them. The
-always-loaded `## World model` pointer routes unnamed goal, metric, fact,
-status and resume asks to Maker.
+`.claude/skills/<handle>/` and `.agents/skills/<handle>/`. `project-knowledge`
+is not model-invocable (`disable-model-invocation: true`; Codex
+`agents/openai.yaml` with `allow_implicit_invocation: false`); Maker Reads its
+SKILL.md before any write, and typing its name still runs it. The
+always-loaded `## World model` pointer routes unnamed fact, status and resume
+asks to Maker.
 
 Maker briefs from `world_model_digest.py` (`hm world_model digest`): one JSON
 object, ≤ 1,500 bytes, always exit 0, run as Maker's first Bash step on both targets. On
@@ -42,7 +42,7 @@ a start it names the entry and end stage; it no longer touches autopilot
 (retired in 0.64.0; SPEC-retired-text IRR-001). Details:
 [`docs/reference/world-model.md`](reference/world-model.md).
 
-### Codex-native setup and independent Claude review
+### Codex-native setup
 
 The Codex package exposes `skills/hm-make` and `skills/hm-update`. Its bundled
 `scripts/codex_setup.py` delegates to `harness_maker.codex_setup`, which observes the
@@ -51,19 +51,6 @@ matching stable engine. The generator runs in the target project directory. A
 single owned process group covers the engine and its generator descendants;
 completion requires a successful command and verified plugin, engine and project
 observations. An engine failure preserves independently verified observations.
-
-`second_opinion_invoke` routes the `claude` provider to `claude_transport` and then
-the strict response parser and shared finding adapter. The transport retains saved
-CLI authentication while excluding ambient project instructions, hooks and tools
-through safe-mode and an isolated working directory. It bounds the deadline and
-stream sizes and returns fixed failure codes without exposing stderr contents.
-Historical stage identities and existing providers remain supported.
-
-The shared `SecondOpinionConfig` boundary migrates the retired
-`plan-validator` allowlist identity to `spec-validator` for direct configuration
-loads and both YAML readers. Synthesis and rendering therefore see the same
-identity; the validator prompt lists configured providers instead of a separate
-hardcoded subset. Explicit opt-outs and custom agent names remain intact.
 
 SPEC-decision frontmatter writes hold the existing read-modify-write lock across
 read, presence checks and atomic replacement. This makes the first recorded
@@ -128,49 +115,34 @@ the final replacement.
         │  harness.yaml          ◀── single source of truth   │
         │  settings.json         ◀── permissions               │
         │  commands/hm/                                       │
-        │    research|spec|execute|wrapup                     │
-        │      ◀── the four stages (0.64.0)                   │
-        │    health|metrics|help ◀── audit, delivery metrics  │
-        │  second_brain       ◀── typed Obsidian R/W memory    │
-        │                          with project namespaces     │
-        │  skills/            ◀── including verify-before,    │
-        │                          conditional-router,        │
-        │                          refdocs-search,            │
-        │                          targeted-test-selection,   │
-        │                          context-linter, ...        │
+        │    spec|execute|wrapup                              │
+        │      ◀── the three stages (SPEC-hm-diet)            │
+        │  skills/            ◀── project-knowledge,          │
+        │                          trajectory-monitor         │
         │  skills/<handle>/   ◀── Maker world-model router:   │
         │                          the only entrance to       │
-        │                          intent-layer and           │
-        │                          project-knowledge (both    │
-        │                          typed-only)                │
+        │                          project-knowledge          │
+        │                          (typed-only)               │
         │  agents/            ◀── M12 reviewer/executor       │
         │                          privilege separation       │
         │  settings.json      ◀── permissions + HOOKS         │
         │  .worktrees/        ◀── M9 git worktree isolation   │
         │  observability/                                     │
-        │    dashboard.md                                     │
-        │    metrics-YYYY-MM-DD.jsonl ◀── 100% local         │
-        │       telemetry, daily-rotated (ADR-103, 0.7.1)     │
-        │    refresh/raw-*.jsonl ◀── M4 crawl evidence        │
-        │    security/findings-* ◀── M10 7 security gates     │
+        │    stage-spans.jsonl ◀── Stop hook, read by Maker   │
         └────────────────────────────────────────────────────┘
                                  │
                                  ▼
                   user runs /hm:* against their code
-                  (autoloop: M7 + M8 verify-before-completion)
-                                 │
-                                 ▼
-                  (anti-rot crawl removed — ADR-0007)
-                  → structured question (always manual)
+                  (gates: M8 `hm check`)
 ```
 
-### Three additional 0.12.0+ flows
+### Three additional 0.12.0+ flows (two retired)
 
 The diagram above covers the original render pipeline. Three flows added in 0.12.0 run alongside it:
 
 1. **Detection cache flow (M15)**: `profile.profile()` calls `detection_cache.load_or_run()`, which checks cache freshness against manifest-mtime with a 24h ceiling (per `detection_cache.CACHED_MANIFESTS`). On cache miss, the full detection runs and `detection_cache.write()` persists the result to `~/.cache/harness-maker/profile-<repo-hash>.json`. The cached `ProjectProfile` is what feeds the Interviewer + M16 recommendation registry.
 2. **Foreign config import flow (M17)**: retired; `foreign_config.py` was deleted (SPEC-dead-modules).
-3. **Adaptive telemetry flow (M18 + M19)**: `harness_yaml_override` events are captured at two sites — (a) `harness-maker make --update` exit (primary; computes pre/post yaml diff via `telemetry.compute_yaml_diff()` so uncommitted edits are caught), and (b) the SessionStart drift hook (secondary; git diff since the last recorded `ts`). Both call `telemetry.emit_override()`, which deduplicates on `(ts, axis_path, after)` and appends to `.claude/observability/adaptive/overrides.jsonl`. `/hm:health`'s personalization layer reads that file plus the current harness.yaml plus the ProjectProfile cache and runs `personalization_audit.run_audit()`, which returns a composite-score `PersonalizationPlan` with ranked `PersonalizationActionItem` list (per ADR-011 rubric).
+3. **Adaptive telemetry flow (M18 + M19)**: retired by SPEC-hm-diet (no reader was left once `hm:health` went). It worked like this: `harness_yaml_override` events are captured at two sites — (a) `harness-maker make --update` exit (primary; computes pre/post yaml diff via `telemetry.compute_yaml_diff()` so uncommitted edits are caught), and (b) the SessionStart drift hook (secondary; git diff since the last recorded `ts`). Both call `telemetry.emit_override()`, which deduplicates on `(ts, axis_path, after)` and appends to `.claude/observability/adaptive/overrides.jsonl`. `hm:health`'s personalization layer reads that file plus the current harness.yaml plus the ProjectProfile cache and runs `personalization_audit.run_audit()`, which returns a composite-score `PersonalizationPlan` with ranked `PersonalizationActionItem` list (per ADR-011 rubric).
 
 ### Worktree artifact janitor
 
@@ -213,10 +185,9 @@ Every mechanism below maps to a module under `src/harness_maker/` and at least o
 The four-stage core. Each stage has a single responsibility and a typed handoff.
 
 - **Profiler** (`profile.py`) inspects the project root for signals: `pyproject.toml`, `package.json`, `Cargo.toml`, `*.overlay`, `.github/workflows/`, presence of `.claude/`, presence of standalone `TECH_SPEC.md`, vault membership. Emits `ProjectProfile`.
-- **Interviewer** (`interview.py`) recommends a preset based on the profile, then runs an interactive interview across 10+ override dimensions: workflow naming, reviewers, models, autoloop, anti-rot, worktree, security, context-lint, memory, caching. Also captures `targets` (Claude Code / Codex) and `recommended_model`. Locale-first; English is the default (`DEFAULT_LOCALE = "en"`) with Korean built-in and unknown locales silently falling back to English, via `i18n.py`. Emits `HarnessConfig`.
+- **Interviewer** (`interview.py`) recommends a preset based on the profile, then runs a short interactive interview over the dimensions that still change a render: workflow naming, reviewers, models, autoloop, anti-rot, worktree, security, context-lint, memory, caching. Also captures `targets` (Claude Code / Codex) and `recommended_model`. Locale-first; English is the default (`DEFAULT_LOCALE = "en"`) with Korean built-in and unknown locales silently falling back to English, via `i18n.py`. Emits `HarnessConfig`.
 - **Synthesizer** (`synthesize.py`) is **purely deterministic** — given a `HarnessConfig`, it produces the same `Blueprint` (a list of `FileEntry`) every time. No LLM call here; this guarantees reproducibility and snapshot testability.
 - **Renderer** (`render.py`) walks the `Blueprint`, loads each Jinja2 template, injects context, prepends provenance frontmatter (M13), and writes the result.
-- **Second Brain** (`second_brain.py`) treats an Obsidian vault as a typed Markdown graph for stage-aware memory. First-install onboarding is read-first; deeper write-capable setup is configured later. Read/write access is constrained by configured folder allowlists, and writable folders require `second_brain.project_id` in the folder path so several projects can share one vault without writing into the same namespace.
 
 The split lets you swap the interview UX (CLI prompt vs structured question tool) without touching synthesis, and snapshot-test the synthesizer in isolation.
 
@@ -231,11 +202,9 @@ When `.claude/` already exists, the Renderer doesn't write blindly. The `Reconci
 5. Backs up the entire `.claude/` to `.backup-<date>/` before applying anything.
 6. Apply is **ADD-only** — no in-place mutation, no deletes from disk (deletes happen via the backup-and-rewrite pattern).
 
-### M3 — Stage Engine (four stages)
+### M3 — Stage Engine (three stages)
 
-There are exactly **4 stages**: `research` (optional), `spec`, `execute`, `wrapup` (0.64.0, SPEC-hm-overhaul-p1). Each is a Jinja2 fragment under `templates/stages/<stage>.md.j2` and is **always** exposed as `/hm:<stage>`. The PLAN document remains, but `/hm:execute` now authors it; there is no separate `plan` stage. Review is `/hm:execute`'s Step 6, and the deterministic gates the former `hm:verify` ran are one command, `hm check`, which both `/hm:execute` and `/hm:wrapup` call.
-
-The `research` fragment includes a discovery-lens calibration step so broad trend or roadmap prompts inspect user workflows and adjacent artifacts before narrowing into academic, benchmark, or implementation-only sources.
+There are exactly **3 stages**: `spec`, `execute`, `wrapup` (SPEC-hm-diet retired the optional `research` stage that 0.64.0 kept). Each is a Jinja2 fragment under `templates/stages/<stage>.md.j2` and is **always** exposed as `/hm:<stage>`. The PLAN document remains, but `/hm:execute` now authors it; there is no separate `plan` stage. Review is `/hm:execute`'s Step 6, and the deterministic gates the former `hm:verify` ran are one command, `hm check`, which both `/hm:execute` and `/hm:wrapup` call.
 
 **Fused workflows were retired in 0.47.0** (`PLAN-harness-diet` ADR-001/002). Until then, user-named stage sequences under `harness.yaml.workflows` were concatenated by `workflow_fuse.py` into a single `/hm:<workflow>` command; that module, the `workflows` / `default_workflow` keys and the five rendered fused commands are all gone. They were 58.6% of the shipped Claude command surface with zero recorded invocations. <!-- @hm:axis-removed -->
 
@@ -249,25 +218,13 @@ either axis), and **TUNE** (not a deletion candidate — a numeric threshold wit
 trigger and `measure_cmd`). `tests/structural/test_step_sensitivity_registry.py` gates that no
 rendered heading across the `ARMS` (one per preset, at its default strictness) goes unclassified.
 
-### M4 — Anti-rot Pipeline
+### M4 — Anti-rot Pipeline (retired)
 
-The Claude Code ecosystem moves weekly. Skills, agents, and best practices that were optimal on day 1 rot into liabilities by day 90. M4 fights that.
+The weekly crawl, relevance filter and refresh command were deleted by ADR-0007; SPEC-hm-diet deleted the last of `crawler/`. Nothing replaces it: harness-maker never changes a user's runtime silently.
 
-Three stages:
+### M5 — Monitoring (retired, except drift)
 
-1. **Crawl** (weekly): four sources — Anthropic blog/changelog, GitHub releases (`anthropics/claude-code` by default), arxiv (cs.SE / cs.CL / cs.CR), OSV.dev. Implemented under `src/harness_maker/crawler/`. Raw output to `observability/refresh/raw-<date>.jsonl`.
-2. **Filter** (formerly `relevance.py`, deleted): an LLM scored each item for project-relevance, with a threshold that adapted around 0.7.
-3. **Propose**: this step no longer exists. ADR-0007 deleted the crawl, the relevance filter, and `refresh.md.j2` after a production run rejected 11 of 12 surfaced items. The manual-confirm rule it enforced is preserved wherever proposals still reach a user (`/hm:health`'s action items).
-
-This means harness-maker stays current without ever silently changing the user's runtime.
-
-### M5 — Monitoring (3 Metrics)
-
-Three metrics are computed and surfaced in the `/hm:health` report:
-
-- **Efficiency** — cache hit % per turn. Computed from telemetry hook output (PostToolUse) with a hybrid schema that works across Claude Code and Cursor IDE (0.5.4+). 0.7.1 (ADR-103) rotates the on-disk file daily as `metrics-YYYY-MM-DD.jsonl`; readers walk dated shards newest-first via `_metrics_io.iter_recent_entries` and fall back to the legacy `metrics.jsonl` for pre-0.7.1 entries.
-- **Health** — 0-100 score across 6 dimensions: docs, tests, CI, observability, security, governance. Implemented in `readiness.py`. Drills down into `agent_quality.py`, which assigns each agent a Platinum/Gold/Silver/Bronze rating against a fixed rubric. A "ceremony penalty" deducts points when an agent has high-process / low-output behavior.
-- **fresh** — retired with the crawl (ADR-0007); no longer computed.
+The `hm:health` report and its efficiency/health metrics were retired by SPEC-hm-diet; `readiness.py` and `ai_readiness.py` remain only for `make`'s readiness summary and `hm check --harness`. Telemetry analyzers stay in the package as development tooling; the rendered harness wires no hook that feeds them.
 
 A **SessionStart drift reminder** hook (`hooks/sessionstart_drift.py`) fires on every session open and warns if the running harness-maker version differs from the version that rendered the harness — alerting users to re-render after a plugin update (0.5.6+).
 
@@ -275,15 +232,13 @@ The detector (`hooks.sessionstart_drift.detect_version_drift`) compares `harness
 
 The same hook also self-heals dead hook refs (`stale_ref_heal`, SPEC-stale-install-recovery): a rendered hook whose `--with` points at a plugin-cache directory pruned by `/plugin update` is rewritten to the live plugin root (`--plugin-root ${CLAUDE_PLUGIN_ROOT}` in `hooks/hooks.json`). Only plugin-cache-shaped refs are touched; a user's own path is never rewritten.
 
-All telemetry stays local — `metrics-YYYY-MM-DD.jsonl` is never transmitted. 0.7.1 (ADR-107) added a `tool_input` whitelist for the persisted entries: only `path`, `file_path`, `command`, `target`, `database`, `url`, `query` survive; values are scanned for known-secret prefixes (`sk-`, `ghp_`, `AKIA`, `Bearer …`) and redacted *before* a 256-char cap to ensure a partial-token tail cannot survive truncation. The cwd resolution chain is env-var-first (`CLAUDE_PROJECT_DIR` → `CURSOR_PROJECT_DIR` → typed `workspace.current_dir` → `os.getcwd()`); the bare stdin `cwd` field is intentionally NOT consulted, since prior to 0.7.1 a poisoned PostToolUse payload could redirect metrics writes via that field (ADR-102).
-
 ### M6 — Reviewers
 
 `/hm:execute`'s review step always dispatches `code-reviewer` with the SPEC, the PLAN, the diff and the tests. The lens reviewers (security, performance, concurrency, UX) render and run only when `reviewers.fanout` is on and the lens is listed in `reviewers.installed`; their findings are merged as a union, not a vote. The path-based `conditional_router` skill was retired in 0.64.0.
 
 ### M7 — Autoloop Driver (retired)
 
-The `hm:loop` driver was retired in 0.64.0. `autoloop_driver.py` stays as a library; nothing renders a command that calls it.
+The `hm:loop` driver was retired in 0.64.0; SPEC-hm-diet deleted `autoloop_driver.py` and the autopilot modules.
 
 ### M8 — `hm check`
 
@@ -297,19 +252,9 @@ The `hm:loop` driver was retired in 0.64.0. `autoloop_driver.py` stays as a libr
 
 Successful runs cleanup the worktree after merging back. Failed runs preserve the worktree as evidence.
 
-### M10 — 7 Security Gates
+### M10 — Security Gates (retired)
 
-Implemented in `security_scanner.py`. Findings are written to `observability/security/findings-<date>.jsonl`.
-
-| Gate | Technique | Trigger |
-|---|---|---|
-| **secrets** | regex + entropy (gitleaks-style) | `pre_commit`, `pre_wrapup`, `refresh` |
-| **permissions** | `settings.json` `allow` over-grant detection | `refresh`, `/harness-maker:make` |
-| **hook injection** | `hooks.json` AST scan for dangerous commands (`rm -rf`, `curl \| sh`, `eval`) | `pre_wrapup`, `refresh` |
-| **dependency CVEs** | OSV.dev lookup against `package-lock.json`, `Cargo.lock`, `requirements.txt` | weekly |
-| **hallucination** (0.7.0+) | AST scan for non-existent imports. 0.7.1 (ADR-105) switched to a pure-filesystem check — `_is_available` walks `sys.path` for `<pkg>/__init__.py` / `<pkg>.py` / `<pkg>/` and never imports the package, so adversarial sys.path entries cannot trigger `__init__.py` side-effects on LLM-generated code. `@functools.lru_cache(maxsize=512)` memoises the lookup; guarded `try/except ImportError` and `except` handler imports are downgraded to P2. | `pre_wrapup` |
-| **prod-name guard** (0.7.0+) | Cross-tool sequence detection: walks recent PostToolUse entries via `_metrics_io.iter_recent_entries` and flags windows of N tool calls whose `tool_input.target` contains production-only patterns (`prod`, `production`, the actual deployed bucket name, etc.). 0.7.1 rewrote the matcher with a `collections.deque(maxlen=window)` sliding window for O(N) scan. | `pre_wrapup` |
-| **prompt injection** | hidden-instruction pattern detection + reviewer/executor privilege split (M12). Regex first pass + LLM second pass via `scan_prompt_injection_llm`. On any LLM transport error the gate degrades to regex-only with a warning. | LLM call boundary |
+SPEC-hm-diet deleted `security_scanner.py`, `secscan/` and the `hm check` security, CVE and mutation sections. What still guards a change: reviewer privilege separation (M12), the `security-reviewer` lens, `spec_gate`, and the project's own CI gates that `hm check` runs.
 
 ### M11 — Context Lint
 
@@ -343,8 +288,9 @@ express "this agent may not run `rm`"). It is opt-in via
 
 (`Write(/etc/**)` and `Bash(curl * | sh)` were dropped from this list —
 both were unmatchable shapes per `permission_syntax.is_matchable_rule`,
-guarded by `test_permission_syntax.py`. `curl | sh` detection is delegated
-to the `permission_gate` PreToolUse hook instead of a settings rule.)
+guarded by `test_permission_syntax.py`. `curl | sh` detection was delegated
+to the `permission_gate` PreToolUse hook, which SPEC-hm-diet retired; nothing in the rendered
+harness blocks it now.)
 
 Per-agent command scoping is not expressible in frontmatter. When it's
 needed, the real options are a PreToolUse hook keyed on agent identity, or
@@ -433,7 +379,7 @@ Codex TOML files intentionally carry no provenance frontmatter because TOML pars
 
 `harness_maker.profile.profile()` detects 12+ language stacks via `STACK_MANIFESTS` + `STACK_GLOB_MANIFESTS`. It parses python / node / rust dependency files for known frameworks. The detector also picks up `package_manager` (`uv` / `poetry` / `pip` / `pipenv` / `npm` / `pnpm` / `yarn` / `bun` / `cargo`) and `ci_provider` (`github-actions` / `gitlab-ci` / `circleci` / `jenkins` / `travis`). The result populates `ProjectProfile` and feeds the M16 recommendation registry.
 
-Caching: results are stored at `~/.cache/harness-maker/profile-<repo-hash>.json` with manifest-mtime invalidation + a 24h ceiling, both governed by `detection_cache.CACHED_MANIFESTS`. The cache makes back-to-back `harness-maker make` runs cheap and keeps `/hm:health`'s personalization layer from re-walking the source tree.
+Caching: results are stored at `~/.cache/harness-maker/profile-<repo-hash>.json` with manifest-mtime invalidation + a 24h ceiling, both governed by `detection_cache.CACHED_MANIFESTS`. The cache makes back-to-back `harness-maker make` runs cheap and keeps `hm:health`'s personalization layer from re-walking the source tree.
 
 Installed-CLI detection is deliberately **outside** this cache. `harness-maker detect-tools --json` (0.49.0) resolves `codex` / `agy` on `PATH` on every call and is not a `ProjectProfile` field: installing a CLI touches no project manifest, so manifest-mtime invalidation would never fire and a cached answer could report a tool installed minutes ago as absent. `installed` means the binary resolves; authentication is never probed.
 
@@ -457,46 +403,15 @@ Cross-IDE payload equivalence is asserted (validator N1: the same `Recommendatio
 (SPEC-dead-modules): no shipped entry point called them. The `@hm:harness:*` marker family it
 introduced stays in `block_merge.py`; see `docs/reference/block-merge-spec.md`.
 
-### M18 — Adaptive Telemetry (Track B start)
+### M18 — Adaptive Telemetry (retired)
 
-`harness_yaml_override` events are captured at two sites:
+SPEC-hm-diet stopped capturing `harness_yaml_override` events at `make --update` exit and at
+SessionStart: their only reader, the personalization audit, was retired with `hm:health`.
+`telemetry.py` keeps the record type for development tooling.
 
-- **Primary** — `harness-maker make --update` exit: pre/post yaml diff. Catches uncommitted edits the user just made.
-- **Secondary** — SessionStart hook: git diff since the last recorded `ts`. Catches changes made outside a re-render (e.g., direct yaml edits between sessions).
+### M19 — Personalization Audit (retired)
 
-Dedup key `(ts, axis_path, after)` prevents the two sites from double-recording the same change. The schema is versioned (`schema_version: 1` mandatory per validator C3); the Phase 10 reader skips unknown versions so new schema additions remain forward-compatible.
-
-Storage: `.claude/observability/adaptive/overrides.jsonl` via `atomic_write`. Opt-out via `harness.yaml.adaptive.disable_telemetry: true` (default `false` per ADR-005 default-on). 100% local — `tests/unit/test_no_network.py` asserts no socket call (ADR-005 positive obligation).
-
-**Key files**: `src/harness_maker/telemetry.py`, `src/harness_maker/hooks/sessionstart_drift.py`, `src/harness_maker/cli.py` (configure-exit hook).
-
-### M19 — Personalization Audit
-
-`/hm:health`'s personalization layer computes a composite score from telemetry + harness.yaml + ProjectProfile cache, per ADR-011 locked formulas in `rubrics/personalization.yaml v0`:
-
-```
-composite = L1 conversion × 0.4 + L2 stability × 0.3 + L3 cadence × 0.3
-```
-
-Tier boundaries: **Bronze** < 40 ≤ **Silver** ≤ 64 < **Gold** ≤ 84 < **Platinum** ≤ 100.
-
-Output: `PersonalizationPlan` with a ranked `PersonalizationActionItem` list, each carrying `evidence = {n_observations, top_3_signals, confidence}`. Items lacking observations *or* signals are dropped (ADR-010 mode C noise mitigation — avoid producing recommendations whose justification is thinner than the recommendation itself).
-
-The runner reuses the `rubric_loader` pattern from `ai_readiness.py` so the v0 calibration is just one YAML file. The rubric itself is provisional; revisit after 30+ projects accumulate audit runs.
-
-**Key files**: `src/harness_maker/personalization_audit.py`, `src/harness_maker/rubrics/personalization.yaml`, `src/harness_maker/templates/commands/hm/personalization-audit.md.j2`.
-
-### Intent layer (SPEC-intent-lean, 2026-11-28)
-
-`intent.py` validates `.claude/intent.yaml` (purpose, metrics, rules, out_of_scope, open
-questions) and parses the CLI; `intent_cli.py` is the whole runtime: goal records
-(`intent/<ID>.md`, written `open` or `closed`; legacy `proposed`/`active` read as open and
-`closed`/`dropped` as closed), metric values in `.claude/intent/metrics.yaml` (each row bound to
-its metric's definition hash), `metric measure`, open questions and `status`. Only
-`intent_migrate.py` reads the pre-0.58 vocabulary and storage; every other read of an
-unmigrated layout returns `invalid` naming `hm intent migrate`. Writers share one
-checkout-directory lock. The approval stamp, activation, revisit, revalidation, withdrawal and
-evidence-locator staleness were removed with `world.py`: none had fired.
+Retired with `hm:health` by SPEC-hm-diet; `personalization_audit.py` was deleted.
 
 ## 4. Preset Comparison
 

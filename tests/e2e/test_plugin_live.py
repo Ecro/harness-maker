@@ -162,11 +162,11 @@ def test_make_fresh_install_creates_harness_yaml(
 def test_make_fresh_install_file_count(
     default_make: tuple[Path, subprocess.CompletedProcess[str]],
 ) -> None:
-    """Fresh install must produce at least 25 files under .claude/."""
+    """Fresh install must produce at least 15 files under .claude/ (25 until SPEC-hm-diet)."""
     fresh_project, cp = default_make
     assert cp.returncode == 0, f"make failed: rc={cp.returncode} stderr={cp.stderr[:400]}"
     files = [f for f in (fresh_project / ".claude").rglob("*") if f.is_file()]
-    assert len(files) >= 25, f"expected ≥25 files, got {len(files)}: {[f.name for f in files]}"
+    assert len(files) >= 15, f"expected ≥15 files, got {len(files)}: {[f.name for f in files]}"
 
 
 @pytest.mark.skipif(not _claude_available(), reason="claude binary not in PATH")

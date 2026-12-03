@@ -319,6 +319,9 @@ _HARNESS_SHIPPED_ALLOW_LITERALS: dict[str, str] = {
     # pre-approved the un-sandboxed spelling. Reordered to `--sandbox --print`.
     "Bash(agy --print --sandbox:*)": "flag order that silently disabled agy's sandbox; "
     "replaced by `Bash(agy --sandbox --print:*)`",
+    # SPEC-hm-diet G4: the second-opinion CLIs, granted only so the voters could run.
+    "Bash(agy --sandbox --print:*)": "the second opinion was removed in SPEC-hm-diet",
+    "Bash(codex exec:*)": "the second opinion was removed in SPEC-hm-diet",
 }
 
 # Retired allow rules whose text EMBEDS the resolved install path, so no exact literal
@@ -383,6 +386,17 @@ _HARNESS_SHIPPED_ALLOW_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
             r"(?:python -m harness_maker\.\*|hm \*|hm second_opinion_invoke:\*)\)$"
         ),
         _IN_PROJECT_REASON,
+    ),
+    (
+        # SPEC-hm-diet G4: the second opinion is gone, so its scoped grant names a module that
+        # no longer exists. The bare `codex exec` / `agy` grants are exact literals above: the
+        # harness shipped them only for the voters, and a leftover pre-approval to run another
+        # model's agent is not one to keep by default. A user who wants it re-adds it.
+        re.compile(
+            r"^Bash\(uv run --no-project --with [^ ]*harness[-_]maker[^ ]* "
+            r"hm second_opinion_invoke:\*\)$"
+        ),
+        "the second opinion was removed in SPEC-hm-diet",
     ),
 )
 
@@ -945,9 +959,20 @@ _HARNESS_RETIRED_HOOK_INVOCATIONS: frozenset[str] = frozenset(
         # SPEC-opus55-stale-cuts: the session-snapshot hook (Claude PreCompact, Codex Stop).
         # Its `python -m` entry point is an exit-0 stub for kept user copies.
         "<HM>:harness_maker.hooks.flush_session",
+        # SPEC-hm-diet: the Bash permission gate (Claude flagged, Codex bare). Its entry
+        # point stays an exit-0 stub for kept user copies.
+        "<HM>:harness_maker.gates.permission_gate --subordinate-to-deny-dangerous",
+        "<HM>:harness_maker.gates.permission_gate",
     }
 )
 
+
+#: Retired under ONE event only, because the same command still ships under another. SPEC-hm-diet
+#: dropped PreCompact's `span-end` (timing only) and kept Stop's (Maker's `interrupted` reads its
+#: `end` row), so the command-wide set above cannot hold it. Same append-only contract.
+_HARNESS_RETIRED_HOOK_EVENT_INVOCATIONS: dict[str, frozenset[str]] = {
+    "PreCompact": frozenset({"<HM>:harness_maker.worktree span-end"}),
+}
 
 # Joins a matcher group's normalized commands into the identity tuple's command
 # slot. ASCII Unit Separator — cannot occur in a real shell command, so it can
@@ -1250,6 +1275,7 @@ def _strip_shipped_commands(
     shipped_cmds: set[str],
     *,
     shipped_refs: dict[str, str] | None = None,
+    retired: frozenset[str] = frozenset(),
 ) -> Any | None:  # noqa: ANN401
     """Drop commands the template already ships (or has RETIRED) from a preserved entry.
 
@@ -1276,9 +1302,9 @@ def _strip_shipped_commands(
     # where provenance is positive by construction.
     mixed = _is_mixed_group(hooks_list)
     to_strip = (
-        set(_HARNESS_RETIRED_HOOK_INVOCATIONS)
+        set(_HARNESS_RETIRED_HOOK_INVOCATIONS | retired)
         if mixed
-        else (shipped_cmds | _HARNESS_RETIRED_HOOK_INVOCATIONS)
+        else (shipped_cmds | _HARNESS_RETIRED_HOOK_INVOCATIONS | retired)
     )
     kept = [
         h
@@ -1446,7 +1472,12 @@ def _merge_hooks_json(
             # 2026-05-28 spoton triplication). Reachable in practice because Claude
             # Code's `/hooks` UI appends into an existing matcher group. So keep the
             # user's commands and drop only the ones the template already ships.
-            trimmed = _strip_shipped_commands(e, shipped_cmds, shipped_refs=shipped_refs)
+            trimmed = _strip_shipped_commands(
+                e,
+                shipped_cmds,
+                shipped_refs=shipped_refs,
+                retired=_HARNESS_RETIRED_HOOK_EVENT_INVOCATIONS.get(event, frozenset()),
+            )
             if trimmed is not None:
                 user_entries.append(_no_project_entry(trimmed))
 

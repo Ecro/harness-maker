@@ -3,9 +3,8 @@
 Every assertion here is scoped to the ONE rendered artifact a given consumer reads.
 That scoping is the point, twice over:
 
-* The research fan-out (`Task(subagent_type="Explore")`) is Claude-only: the Codex
-  render must not carry it. (Until 0.63.0 Cursor read the Claude render too, and the
-  fan-out was gated off whenever `cursor` was a target; the Cursor target is gone.)
+* The research fan-out (`Task(subagent_type="Explore")`) was Claude-only until SPEC-hm-diet
+  retired the research stage; its Codex-absence check left with it.
 * Phase D and Phase C sit outside every `dev_mode` gate, so both arms are rendered and
   compared: a collapse that reached one arm only is the defect the per-arm instruction
   baseline exists to catch.
@@ -121,14 +120,6 @@ _WITH_CODEX = (Target.CLAUDE_CODE, Target.CODEX)
 
 
 # ── Phase 4 — execute Phase C per-file + Phase D select-then-one-call ───────────
-
-
-# ── Phase 5 — research fan-out, Claude-only ────────────────────────────────────
-
-
-def test_the_fan_out_is_absent_from_the_codex_render() -> None:
-    body = _codex_skills(_WITH_CODEX)["hm-research"]
-    assert "Explore" not in body
 
 
 def test_every_dispatched_agent_resolves_on_the_target_that_gets_it() -> None:

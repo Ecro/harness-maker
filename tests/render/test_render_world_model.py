@@ -270,19 +270,19 @@ def test_router_routes_resolve_to_rendered_surfaces(tmp_path: Path) -> None:
     codex = (repo / ".agents/skills/maker/SKILL.md").read_text(encoding="utf-8")
 
     commands = set(re.findall(r"/hm:([a-z-]+)", claude))
-    assert {"research", "spec"} <= commands
+    assert {"spec", "execute"} <= commands  # research left in SPEC-hm-diet
     for c in commands:
         assert (repo / f".claude/commands/hm/{c}.md").is_file(), f"/hm:{c} not rendered"
     # SPEC-maker-front-door-improvements AC-005: the router names the procedure FILES it Reads
     # (the skills are typed-only now), not "follow the `<name>` skill".
     skills = set(re.findall(r"\.claude/skills/([a-z]+(?:-[a-z]+)+)/SKILL\.md", claude))
-    assert {"project-knowledge", "intent-layer"} <= skills
+    assert {"project-knowledge"} <= skills  # intent-layer left in SPEC-hm-diet
     for s in skills:
         assert (repo / f".claude/skills/{s}/SKILL.md").is_file(), s
 
     assert "/hm:" not in codex, "Codex cannot run /hm: commands"
     codex_skills = set(re.findall(r"\$(hm-[a-z-]+)", codex))
-    assert {"hm-research", "hm-spec"} <= codex_skills
+    assert {"hm-spec", "hm-execute"} <= codex_skills
     for s in codex_skills:
         assert (repo / f".agents/skills/{s}/SKILL.md").is_file(), f"${s} not rendered"
     # SPEC-world-model-followups S6: the briefing is the digest, not the composed commands

@@ -18,20 +18,13 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
 
-from harness_maker import readiness, security_scanner
+from harness_maker import readiness
 from harness_maker.feedback import telemetry_grep
-from harness_maker.models import Finding
-from tests._overhaul_p1_ref import REPO_ROOT, clean_env, ref_root
+from tests._overhaul_p1_ref import REPO_ROOT, clean_env
 
 NO_SOURCE = "no telemetry source"
 SRC = REPO_ROOT / "src" / "harness_maker"
-
-
-@pytest.fixture(autouse=True)
-def _no_llm(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(security_scanner, "_build_pi_client", lambda: None)
 
 
 def _project(tmp_path: Path, *, metrics: bool, name: str | None = None) -> Path:
@@ -55,52 +48,9 @@ def _project(tmp_path: Path, *, metrics: bool, name: str | None = None) -> Path:
     return root
 
 
-def _gate7(findings: list[Finding]) -> list[dict[str, object]]:
-    rows = [f.model_dump() for f in findings]
-    return [r for r in rows if str(r["category"]).startswith("prod_name_guard")]
-
-
-def _reference_gate7(root: Path, tmp_path: Path) -> list[dict[str, object]]:
-    """Gate 7 as db19f023 computes it on the same file (`git archive` reference)."""
-    src = ref_root(tmp_path / "ref") / "src"
-    code = (
-        "import json, sys; from pathlib import Path\n"
-        "from harness_maker.security_scanner import _load_recent_tool_calls\n"
-        "from harness_maker.secscan.prod_name_guard import scan_sequence\n"
-        "out = scan_sequence(_load_recent_tool_calls(Path(sys.argv[1])))\n"
-        "print(json.dumps([f.model_dump() for f in out]))\n"
-    )
-    proc = subprocess.run(
-        [sys.executable, "-c", code, str(root)],
-        env=clean_env(home=tmp_path / "home", src=src),
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=True,
-    )
-    rows: list[dict[str, object]] = json.loads(proc.stdout)
-    return rows
-
-
 def test_ac011_reader_table(tmp_path: Path) -> None:
-    # Row 1: security, no metrics file -> a status line, never zero-findings-as-passed.
+    # Rows 1-2 (the security scanner) left with SPEC-hm-diet, which retired the scanner.
     empty = _project(tmp_path / "a", metrics=False)
-    findings, status = security_scanner.scan_all_with_status(empty, force=True)
-    assert status["prod_name_guard"] == NO_SOURCE
-    assert not _gate7(findings)
-    from harness_maker.cli import app
-
-    out = CliRunner().invoke(app, ["security-scan", str(empty), "--force"]).output
-    assert f"prod_name_guard: {NO_SOURCE}" in out, out
-    assert not re.search(r"prod_name_guard: (passed|clean|ok)", out)
-
-    # Row 2: with a db19f023-shaped file the findings equal db19f023's on the same file.
-    full = _project(tmp_path / "b", metrics=True)
-    findings, status = security_scanner.scan_all_with_status(full, force=True)
-    assert status["prod_name_guard"] != NO_SOURCE
-    got = _gate7(findings)
-    assert got, "the fixture is meant to trip Gate 7"
-    assert got == _reference_gate7(full, tmp_path)
 
     # Row 3: readiness — both telemetry signals n/a, labelled, out of the denominator.
     dim = readiness._dim_observability_setup(empty)
@@ -171,7 +121,7 @@ def test_ac011_reader_list_matches_grep() -> None:
         ]
         if any(_READER.search(ln) for ln in code_lines):
             readers.add(path.relative_to(SRC).with_suffix("").as_posix())
-    assert readers == {"security_scanner", "readiness", "feedback/telemetry_grep", "telemetry"}
+    assert readers == {"readiness", "feedback/telemetry_grep", "telemetry"}
 
 
 @pytest.mark.parametrize("kind", ["stale-dated", "stale-legacy"])
@@ -188,7 +138,6 @@ def test_ac011_a_stale_file_is_no_telemetry_source(kind: str, tmp_path: Path) ->
     if kind == "stale-legacy":
         old = time.time() - 30 * 86400
         os.utime(obs / name, (old, old))
-    assert security_scanner.gate_status(root)["prod_name_guard"] == NO_SOURCE
     assert telemetry_grep.last_stop_with_trace(obs) == NO_SOURCE
 
     # The same file, fresh, is a source again.
@@ -196,5 +145,4 @@ def test_ac011_a_stale_file_is_no_telemetry_source(kind: str, tmp_path: Path) ->
         (obs / name).rename(obs / f"metrics-{date.today().isoformat()}.jsonl")
     else:
         os.utime(obs / name, None)
-    assert security_scanner.gate_status(root)["prod_name_guard"] == "scanned"
     assert telemetry_grep.last_stop_with_trace(obs) != NO_SOURCE

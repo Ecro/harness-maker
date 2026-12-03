@@ -70,7 +70,7 @@ def test_ac_002_cli_flag_reaches_the_gate(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     p = _project(tmp_path)
-    argv = ["--slug", "demo", "--root", str(p.root), "--offline"]
+    argv = ["--slug", "demo", "--root", str(p.root)]
     assert check.main(argv) == 0
     capsys.readouterr()
     assert check.main([*argv, "--reuse", "--require-review"]) == check.EXIT_FAILED

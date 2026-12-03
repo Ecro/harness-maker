@@ -124,7 +124,7 @@ _MUTATIONS = [
 
 def test_ac_001_living_docs_match_source_contracts(tmp_path: Path) -> None:
     source = default_source_contract(_ROOT)
-    assert source.pipeline == ("research", "spec", "execute", "wrapup")  # 0.64.0
+    assert source.pipeline == ("spec", "execute", "wrapup")  # SPEC-hm-diet
     assert source.agents
     assert source.skills
     assert source.mechanisms == tuple(f"M{i}" for i in range(1, 20))

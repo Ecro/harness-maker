@@ -1,10 +1,10 @@
 preset: Production
 strictness: block
-file_count: 28
+file_count: 16
 files:
 - path: ../CLAUDE.md
   template: claude-md/Production.en.md.j2
-  body_sha256: 0fca79e042dcba6bb487076f8be8193135e4fb811ae8491e3969db03d3a43762
+  body_sha256: d6f3e1ae58dd242e9c4ec0db9338cfab3d48400e44da17d6336f2cb8a41fabe1
 - path: agents/code-reviewer.md
   template: agents/code-reviewer.md.j2
   body_sha256: d0de48ca5866b563f8818a1ec0cae225ef632f8c5462d33199488096e034c4d1
@@ -16,22 +16,10 @@ files:
   body_sha256: c62a21e82754d5606f3beae02e5dcf47cce846662e3763708b901442a83abb9a
 - path: commands/hm/execute.md
   template: commands/hm/atomic_command.md.j2
-  body_sha256: d3e04aa29242fa840eb80047ea7d3939564d219edd0314a650cb76da8e988957
-- path: commands/hm/health.md
-  template: commands/hm/health.md.j2
-  body_sha256: 7a0eb0965046757c8720bdabc17656ec1ba96bace0c29141730b4f0e6fda2e8a
-- path: commands/hm/help.md
-  template: commands/hm/help.en.md.j2
-  body_sha256: aed4e7104fb37d4ef429a3261e48937d25a80c56b4c88674de09426c4c57f3b6
+  body_sha256: 3c44b676014241c8f4fd645505332fb3b5606f5a8c0f14c9ff4fd94d04d0af8d
 - path: commands/hm/make.md
   template: commands/hm/make.md.j2
   body_sha256: 79b966be1214ebe8752c0efe08116659c9c62d4189b3b06544953af2502e8b73
-- path: commands/hm/metrics.md
-  template: commands/hm/metrics.md.j2
-  body_sha256: 104a8626874bba215ce9d2ce4b9979ac1ff6f9c22d6a20a21c3048ee6adb8409
-- path: commands/hm/research.md
-  template: commands/hm/atomic_command.md.j2
-  body_sha256: ad6837a5349458a5ef491d9296df6f7da6a9eab831586b281c8c37b6cb9b73bb
 - path: commands/hm/spec.md
   template: commands/hm/atomic_command.md.j2
   body_sha256: eddfa2b9f5637bbb2814ce6dd951407ebf304bf8b2c0805c64e539aba36e7cbe
@@ -40,10 +28,10 @@ files:
   body_sha256: c4364aa3896fdafbf4dc60b60eac7b06481f9e9ef15a87cfbbf685904d365b62
 - path: commands/hm/wrapup.md
   template: commands/hm/atomic_command.md.j2
-  body_sha256: d46db295329118dfbdf5a688718becaa35d106d86307dd06cdf3db2f3b5b8fc9
+  body_sha256: 38cecf064087e156b95ca73ded22e9908d3018367d98dd240fe56bfa4e622ea9
 - path: harness.yaml
   template: harness-yaml/Production.yaml.j2
-  body_sha256: e5be5d712cc23131767f2870a33e62d697c5f68645f1be18e04d955f78a6ef01
+  body_sha256: 28d7622e068cf06fe2cb9d95a582725b7f697c0208fff356f0ce7f7e12c6a185
 - path: memory/failures.md
   template: memory/failures.en.md.j2
   body_sha256: 66df0bc5b3506d8f8b4b05c7a60690a6f8651a6493659a0b7545c2322aa7c73f
@@ -52,37 +40,13 @@ files:
   body_sha256: abc6a8adfb4a2d8f78456bb1e0befbdbeff84a77a168aa092b179131fe180ebf
 - path: observability/dashboard.md
   template: observability/dashboard.md.j2
-  body_sha256: 4d91ad1205714deeea9a8774de6fc5c295badb0df39134b6461436c0750dedff
-- path: rubrics/agent_prompt.yaml
-  template: rubrics/agent_prompt.yaml.j2
-  body_sha256: e31a0322210a7f5f4a07b190a5e65f9cc22da783c57a8878d7644cbda3547eb6
-- path: rubrics/claude_md.yaml
-  template: rubrics/claude_md.yaml.j2
-  body_sha256: 3c5e35fb0ab1ccf6bf90f5e8152b5743c868d7f92f35361fa549bbea7607105b
-- path: rubrics/repair_guard_force.yaml
-  template: rubrics/repair_guard_force.yaml.j2
-  body_sha256: d998d6b94a24137d715f768abba8f75887fa95eee6c035ed59954a9a1af0a44a
-- path: rubrics/skill.yaml
-  template: rubrics/skill.yaml.j2
-  body_sha256: 03a7f5c424652cb4a76e2078092bc0771e655e7760b4009aca7600eeb09dc6b9
+  body_sha256: 168d6626f5e392e229015c60849fade315e13093d71ac7c6a08f2dfa34561f9e
 - path: settings.json
   template: settings/Production.json.j2
-  body_sha256: 970eaac65bb4c2316918efdac3cb15fb5d147db53658d77496cceb88886dadf0
-- path: skills/agent-quality-rubric/SKILL.md
-  template: skills/agent-quality-rubric/SKILL.md.j2
-  body_sha256: 359bd8cf20f3fcdb4e46b586733100d1643d88739bef799262438b9e4af68f8a
-- path: skills/ai-readiness-rubric/SKILL.md
-  template: skills/ai-readiness-rubric/SKILL.md.j2
-  body_sha256: 8c041401142d7ca2e1927bbb74ec3f59aa7aee5c074b38f4ff53fcd56c4eac04
-- path: skills/context-linter/SKILL.md
-  template: skills/context-linter/SKILL.md.j2
-  body_sha256: 4d881419c548a69a5b2230e3f43d88dcd34852efd47296256b88ee6d5f5cde4f
-- path: skills/intent-layer/SKILL.md
-  template: skills/intent-layer/SKILL.md.j2
-  body_sha256: 4469e06df97dfc5e50791b42c18f4dabc20c1d3b84b6eaa8cf755c7d997ed202
+  body_sha256: 4d10ef38c494961afe0553124fb8e7a42423196adcb3541c2d5745b7291bcb44
 - path: skills/maker/SKILL.md
   template: skills/world-model/SKILL.md.j2
-  body_sha256: 9284f27754432a48e73d5bd940d41fb71ddcb9866345e0118d688defe5f7d7f8
+  body_sha256: 7239376c021990220295f4fa7dc7d751f205a85083ffe0832ae8591dc5bf8de8
 - path: skills/project-knowledge/SKILL.md
   template: skills/project-knowledge/SKILL.md.j2
-  body_sha256: dc8aa4212398e47e605aac6a393a3d872467f5798947a4a305d595e99363a267
+  body_sha256: d554460b94c384740b4400dd93f82be18a7bdbb2de479bee2dfef2f7cba7d20b

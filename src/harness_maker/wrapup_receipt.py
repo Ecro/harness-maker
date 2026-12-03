@@ -122,7 +122,7 @@ def _extract_payload(raw: str) -> tuple[str | None, str]:
 
     `raw_decode` fixes both: it parses a real JSON value from each candidate start and
     reports where it ended, so string contents are respected and every object in the
-    reply is counted. Mirrors `codex_adapter.extract_antigravity_payload`.
+    reply is counted. Mirrored the retired `codex_adapter.extract_antigravity_payload`.
     """
     decoder = json.JSONDecoder()
     found: list[str] = []
@@ -479,67 +479,6 @@ def reconcile(
 # ------------------------------------------------------------------ CLI
 
 
-def _configured_vault(base: Path) -> Path | None:
-    """The Second Brain namespace, when the project has one.
-
-    Absent config means promotions are UNVERIFIABLE, not verified — the caller
-    reports `unverified` rather than passing them silently.
-    """
-    path = base / ".claude" / "harness.yaml"
-    if not path.is_file():
-        return None
-    try:
-        from .io_utils import load_harness_yaml
-
-        data = load_harness_yaml(path)
-    except Exception:  # noqa: BLE001 - a broken harness.yaml must not block the wrapup
-        return None
-    raw = data.get("second_brain") if isinstance(data, dict) else None
-    if not isinstance(raw, dict) or not raw.get("enabled"):
-        return None
-    vault = raw.get("vault_path")
-    return Path(str(vault)).expanduser() if isinstance(vault, str) and vault.strip() else None
-
-
-def _configured_vault_folders(base: Path) -> list[str] | None:
-    """WRITABLE, validated `second_brain.folders` paths — nothing else can hold a promotion.
-
-    Two defects this replaces, both flagged by both reviewers in round 3:
-
-    - It read the raw dict, bypassing `SecondBrainConfig`'s own validator, which rejects
-      absolute, `~`- and `..`-bearing folder paths. `Path("/vault") / "/etc"` is `/etc`,
-      so a hostile or careless config aimed an unbounded `rglob` outside the vault.
-    - It ignored `write`. `promote_note` only ever writes into a folder with
-      `write: true`, so a slug found in a READ-ONLY reference folder is provably not
-      something this harness produced — yet it could satisfy a `promoted_slugs` claim.
-      The common shape (one narrow writable promotion folder plus a broad read-only
-      search folder) therefore re-opened the fabrication path at a smaller radius.
-    """
-    path = base / ".claude" / "harness.yaml"
-    if not path.is_file():
-        return None
-    try:
-        from .io_utils import load_harness_yaml
-        from .models import SecondBrainConfig
-        from .second_brain import _DEPRECATED_FIELDS
-
-        data = load_harness_yaml(path)
-        raw = data.get("second_brain") if isinstance(data, dict) else None
-        if not isinstance(raw, dict):
-            return None
-        # `second_brain` OWNS this block and drops its own retired keys before
-        # validating; `SecondBrainConfig` forbids extras, so validating the raw dict
-        # here rejected every harness.yaml still carrying `trusted_allowlist` — a
-        # config `promote_note` itself accepts and writes under. Read through the
-        # owning module's list so the two cannot drift apart again.
-        raw = {k: v for k, v in raw.items() if k not in _DEPRECATED_FIELDS}
-        cfg = SecondBrainConfig.model_validate(raw)
-    except Exception:  # noqa: BLE001 - a broken block must not block the wrapup
-        return None
-    # Mirrors `promote_note`'s own selection: only a writable folder can be a target.
-    return [f.path for f in cfg.folders if f.write and f.path.strip()] or None
-
-
 def main(argv: list[str] | None = None) -> int:
     """Exit 0 on a clean reconciliation, 1 on a mismatch, 2 on an unparseable receipt.
 
@@ -554,7 +493,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--receipt-file", required=True, help="file holding the delegated body's reply"
     )
-    parser.add_argument("--vault", default=None, help="override the configured vault path")
     parser.add_argument("--stage", default=None, help="stage the receipt must be for")
     parser.add_argument(
         "--worktree", default=None, help="worktree root that documents/record resolve against"
@@ -632,22 +570,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     doc_root = requested
 
-    vault = Path(ns.vault).expanduser() if ns.vault else _configured_vault(base)
-    folders = _configured_vault_folders(base)
-    if vault is not None and folders is None:
-        # `_configured_vault` reads the raw dict; `_configured_vault_folders` validates.
-        # When only the strict one fails, the vault looks configured while the folder
-        # allowlist is empty, and `_vault_slugs` then returns nothing — so every
-        # truthful promotion is reported as `promotion-missing` and the main loop is
-        # told the delegate fabricated its claims. An unparseable config means the
-        # promotions are UNVERIFIABLE, which is what `vault_root=None` already means.
-        # Fail to "could not check", never to "you made it up".
-        vault = None
+    # Second Brain was retired (SPEC-hm-diet), so there is no vault to check a promotion claim
+    # against: promoted slugs are reported unverified, never fabricated.
     result = reconcile(
         receipt,
         base_root=base,
-        vault_root=vault,
-        vault_folders=folders,
+        vault_root=None,
+        vault_folders=None,
         worktree_root=doc_root,
         expected_stage=ns.stage,
     )
@@ -657,7 +586,7 @@ def main(argv: list[str] | None = None) -> int:
                 "status": "ok" if result.ok else "mismatch",
                 "result": result.model_dump(mode="json"),
                 "receipt": receipt.model_dump(mode="json"),
-                "vault_checked": str(vault) if vault else None,
+                "vault_checked": None,  # no vault since SPEC-hm-diet; key kept for readers
             },
             indent=2,
             sort_keys=True,

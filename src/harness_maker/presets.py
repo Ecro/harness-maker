@@ -45,16 +45,14 @@ def _spec(claude_alias: str, effort: _Effort) -> AgentModelSpec:
 # round, several rounds per task, so they dominate spend and sit on sonnet; the rest run once
 # per stage or less and can afford opus.
 #
-# Two rows are deliberate exceptions to the volume rule, each for a stated reason:
+# One row is a deliberate exception to the volume rule, for a stated reason:
 #   * `stage-delegate` — the most PROCEDURAL agent here (frontmatter edit, checkbox
 #     substitution, a handful of CLI calls, return a receipt). Volume is low, but a checklist
 #     does not need opus, and the receipt is reconciled against disk before anything commits.
-#   * `code-verifier` — low volume, but its mode-B disposition decides whether a cross-model
-#     finding gets a VOTE. A wrong call there deletes a finding silently, and nothing
-#     downstream can tell. It is the one place a cheap judgment is unrecoverable.
 #
 # (0.64.0: `stuck`, `executor`, `security-auditor` and `autoloop-coder` retired with their stages;
-# their entries went with them, and an `agent_models` override naming one is an inert-key warning.)
+# their entries went with them, and an `agent_models` override naming one is an inert-key warning.
+# SPEC-hm-diet did the same for `code-verifier` and `consensus-arbiter` with the second opinion.)
 #
 # (REVIEW Phase 5 CP-1: trajectory-monitor removed — agent is dormant, not in
 # `synthesize._ALL_AGENTS` / `_ALL_SKILLS` / `_COMMUNICATION_VARIANT`. Reactivate by adding to
@@ -64,12 +62,9 @@ _PRODUCTION_MAP: dict[str, AgentModelSpec] = {
     "spec-validator": _spec("opus", "high"),
     # Low volume, but PROCEDURAL — see the exception note above
     "stage-delegate": _spec("sonnet", "medium"),
-    # Low volume, and the one cheap judgment that is unrecoverable — see the note above
-    "code-verifier": _spec("opus", "high"),
     # High volume — 7 lenses x 2 passes x N rounds
     "code-reviewer": _spec("sonnet", "medium"),
     "concurrency-reviewer": _spec("sonnet", "medium"),
-    "consensus-arbiter": _spec("sonnet", "medium"),
     "judgment-reviewer": _spec("sonnet", "medium"),
     "performance-reviewer": _spec("sonnet", "medium"),
     "security-reviewer": _spec("sonnet", "medium"),
@@ -86,9 +81,7 @@ _SIDE_MAP: dict[str, AgentModelSpec] = {
     "stage-delegate": _spec("sonnet", "medium"),
     # Reviewers downshift
     "code-reviewer": _spec("sonnet", "low"),
-    "code-verifier": _spec("sonnet", "low"),
     "concurrency-reviewer": _spec("sonnet", "low"),
-    "consensus-arbiter": _spec("sonnet", "low"),
     "judgment-reviewer": _spec("sonnet", "low"),
     "performance-reviewer": _spec("sonnet", "low"),
     "security-reviewer": _spec("sonnet", "low"),

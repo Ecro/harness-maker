@@ -52,6 +52,7 @@ ac:
   rubric_id: null
   note: ''
   pending_test: false
+  superseded_by: hm-diet
   oracle_source: golden
   oracle_evidence: 'The replacement strings are fixed in SPEC AC-002 and match what
     the code does now: execute.md:76 names consensus-arbiter for conflicting severities,

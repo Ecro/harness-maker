@@ -126,13 +126,12 @@ def test_tracked_but_ignored_probe_failure_inside_a_checkout_is_not_reported_as_
     """rev-parse succeeds, ls-files fails (index lock, killed git): the function raises
     `GitProbeError` and the health signal says the probe did not run — never
     "not a git checkout" about a checkout it just found, and never a clean green."""
-    from harness_maker import readiness
-    from harness_maker import second_opinion_invoke as soi
+    from harness_maker import git_root, readiness
 
     def fake_git_stdout(args: list[str], cwd: Path) -> str | None:
         return "/repo" if args[0] == "rev-parse" else None
 
-    monkeypatch.setattr(soi, "_git_stdout", fake_git_stdout)
+    monkeypatch.setattr(git_root, "git_stdout", fake_git_stdout)
     with pytest.raises(readiness.GitProbeError):
         readiness.tracked_but_ignored_observability(tmp_path)
 

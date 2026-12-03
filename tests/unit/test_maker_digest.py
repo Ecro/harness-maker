@@ -26,7 +26,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from hypothesis import HealthCheck, Phase, example, given, settings
 from hypothesis import strategies as st
 
@@ -126,176 +125,8 @@ def _write_artifact(wt: Path, slug: str, kind: str, *, created: date | None = No
 
 
 # ---------------------------------------------------------------------------
-# AC-006 — active intents within the byte cap (property, differential)
+# Worst-case trim (SPEC-hm-diet dropped the intents block; the task floors stay)
 # ---------------------------------------------------------------------------
-
-_METRIC_KINDS = ("measured", "never", "stale")
-_metric_id = st.from_regex(r"[a-z][a-z0-9_]{0,29}", fullmatch=True)
-_objective_id = st.from_regex(r"[A-Z][A-Z0-9-]{0,79}", fullmatch=True)
-_HANGUL = st.text(alphabet=st.sampled_from(list("가나다라마바사아자차카타파하 ")), max_size=40)
-_task_slug = st.from_regex(r"[a-z][a-z0-9]{0,39}", fullmatch=True)
-
-
-@st.composite
-def _intent_world(draw: st.DrawFn) -> dict[str, Any]:
-    metric_ids = draw(st.lists(_metric_id, min_size=1, max_size=4, unique=True))
-    metrics = [
-        {
-            "id": mid,
-            "kind": draw(st.sampled_from(_METRIC_KINDS)),
-            "target": draw(st.integers(0, 1000)),
-            "value": draw(st.integers(-50, 2000)),
-            "higher_is_better": draw(st.booleans()),
-        }
-        for mid in metric_ids
-    ]
-    ids = draw(st.lists(_objective_id, max_size=22, unique=True))
-    n_active = draw(st.integers(0, min(20, len(ids))))
-    intents = [
-        {
-            "id": oid,
-            "state": "active" if i < n_active else "proposed",
-            "metric_id": draw(st.sampled_from(metric_ids)),
-            "title": draw(_HANGUL),
-        }
-        for i, oid in enumerate(ids)
-    ]
-    slugs = draw(st.lists(_task_slug, max_size=8, unique=True))
-    subjects = tuple(draw(st.lists(_HANGUL.map(lambda s: s * 4 + "x"), max_size=2)))
-    return {"metrics": metrics, "intents": intents, "slugs": slugs, "subjects": subjects}
-
-
-def _intent_yaml(metrics: list[dict[str, Any]], *, bump_stale: bool) -> str:
-    doc = {
-        "schema_version": 1,
-        "owners": {},
-        "metrics": [
-            {
-                "id": m["id"],
-                "description": f"{m['id']} 설명",
-                # A stale metric's definition changes after its value was recorded.
-                "target": m["target"] + (1 if bump_stale and m["kind"] == "stale" else 0),
-                "higher_is_better": m["higher_is_better"],
-                "how_measured": "count by hand",
-            }
-            for m in metrics
-        ],
-        "rules": [],
-        "out_of_scope": [],
-        "purpose": {"statement": "ship the fixture", "vision": "a fixture that ships"},
-        "open_questions": [],
-    }
-    return yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
-
-
-def _intent_record(intent: dict[str, Any], target: int) -> dict[str, Any]:
-    """Legacy `active`/`proposed` records (SPEC-intent-lean reads both as open)."""
-    rec: dict[str, Any] = {
-        "id": intent["id"],
-        "title": intent["title"].strip() or "제목",
-        "scope": ["fixture scope"],
-        "state": intent["state"],
-        "created_at": "2026-09-01T00:00:00Z",
-        "schema_version": 1,
-        "rejected": [],
-        "depends_on": [],
-        "approval": None,
-        "revisit_when": None,
-        "observed": None,
-        "note": None,
-        "closed_at": None,
-        "statement": "fixture statement",
-        "metric_id": intent["metric_id"],
-        "out_of_scope": [],
-    }
-    if intent["state"] == "active":
-        rec["approval"] = {
-            "content_hash": "a" * 64,
-            "approved_by": "t",
-            "approved_at": "2026-09-02T00:00:00Z",
-            "approved_target": target,
-        }
-    return rec
-
-
-def _build_intent_project(tmp: Path, w: dict[str, Any]) -> Path:
-    from harness_maker import intent_cli
-
-    base = _base(tmp, w["subjects"])
-    claude = base / ".claude"
-    (claude / "observability").mkdir(parents=True)
-    intent_yaml = claude / "intent.yaml"
-    intent_yaml.write_text(_intent_yaml(w["metrics"], bump_stale=False), encoding="utf-8")
-    for m in w["metrics"]:
-        if m["kind"] in ("measured", "stale"):
-            with redirect_stdout(io.StringIO()):
-                rc = intent_cli.main(
-                    [
-                        "--root",
-                        str(base),
-                        "metric",
-                        "record",
-                        m["id"],
-                        "--value",
-                        str(m["value"]),
-                        "--evidence",
-                        "fixture",
-                    ]
-                )
-            assert rc == 0, m
-    intent_yaml.write_text(_intent_yaml(w["metrics"], bump_stale=True), encoding="utf-8")
-    targets = {m["id"]: m["target"] + (1 if m["kind"] == "stale" else 0) for m in w["metrics"]}
-    for intent in w["intents"]:
-        rec = _intent_record(intent, targets[intent["metric_id"]])
-        path = base / "intent" / f"{intent['id']}.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fm = yaml.safe_dump(rec, sort_keys=False, allow_unicode=True)
-        path.write_text(f"---\n{fm}---\n## Problem\n\nfixture\n", encoding="utf-8")
-    for slug in w["slugs"]:
-        _task(base, slug)
-    return base
-
-
-def _expected_field(metric: dict[str, Any] | None, field: str) -> Any:
-    value = metric.get(field) if metric is not None else None
-    return DASH if value is None else value
-
-
-@given(w=_intent_world())
-def test_ac006_active_intents_within_cap(tmp_path_factory: pytest.TempPathFactory, w: Any) -> None:
-    from harness_maker import intent_cli
-
-    base = _build_intent_project(tmp_path_factory.mktemp("ac006"), w)
-    status = intent_cli.status_report(base)
-    assert status.get("state") == "ok", status
-    active_ids = list(status["open"])
-    # The fixture is valid: every generated record (active or proposed) is open per the reference.
-    assert sorted(active_ids) == sorted(i["id"] for i in w["intents"])
-    n_active, n_tasks = len(active_ids), len(w["slugs"])
-
-    text, d = _rendered(base)
-    assert len(text.encode("utf-8")) <= MAX_BYTES
-
-    intents = d.get("intents")
-    assert isinstance(intents, dict), f"digest has no intents block: {d}"
-    assert "open" in intents, f"intents block lacks `open`: {intents}"
-    listed = intents.get("open", [])
-    assert isinstance(listed, list)
-    listed_ids = [row["id"] for row in listed]
-    assert len(listed_ids) == len(set(listed_ids)), listed_ids
-    assert len(listed) >= min(3, n_active), (n_active, listed)
-    # S3: at least the FIRST three active intents (status order) appear.
-    assert set(active_ids[: min(3, n_active)]) <= set(listed_ids), (active_ids, listed_ids)
-    for row in listed:
-        assert set(row) >= {"id", "metric_id", "last", "target", "gap"}, row
-        assert row["id"] in status["open"], row
-        metric_id = status["intents"][row["id"]]["metric_id"]
-        assert row["metric_id"] == metric_id, row
-        metric = status["metrics"].get(metric_id)
-        for field in ("last", "target", "gap"):
-            assert row[field] == _expected_field(metric, field), (field, row, metric)
-
-    assert len(d["tasks"]) >= min(3, n_tasks), (n_tasks, d["tasks"])
 
 
 def test_ac006_worst_case_payload_keeps_floors() -> None:
@@ -305,7 +136,6 @@ def test_ac006_worst_case_payload_keeps_floors() -> None:
     recent subjects: the render must still show >= 3 tasks and >= 3 active intents.
     """
     digest_mod = importlib.import_module("harness_maker.world_model_digest")
-    ids = [f"OBJ-{i:02d}-" + ("가나다" if i % 2 else "ÉÜ") + "X" * 76 for i in range(20)]
     at = "2026-10-01T09:00:00+00:00"
     tasks = [
         {
@@ -324,54 +154,27 @@ def test_ac006_worst_case_payload_keeps_floors() -> None:
         "more": 0,
         "autopilot": {"active": True, "level": "auto_safe", "pipeline": ["research", "wrapup"]},
         "recent": ["abc1234 " + "긴 커밋 제목 " * 30] * 3,
-        "intents": {
-            "open": [
-                {"id": i, "metric_id": "m_" + "x" * 78, "last": 123456, "target": 1000, "gap": -1}
-                for i in ids
-            ],
-        },
     }
     out = digest_mod.render(payload)
     assert len(out.encode("utf-8")) <= MAX_BYTES, len(out.encode("utf-8"))
     d = json.loads(out)
     assert "unavailable" not in d, d
     assert len(d["tasks"]) >= 3, d["tasks"]
-    assert len(d["intents"]["open"]) >= 3, d["intents"]
-    assert [r["id"][:6] for r in d["intents"]["open"][:3]] == [i[:6] for i in ids[:3]]
 
 
 def test_ac006_worst_case_end_to_end_through_cli(tmp_path: Path) -> None:
     """REVIEW confirm-1: the worst case through the real `digest` CLI, not `render` alone.
 
-    20 active intents with 80-char ids, 8 task worktrees each carrying every artifact plus span
-    rows (so `last_stage`/`last_seen`/`other_session` are all populated), long non-ASCII commit
-    subjects. Objective ids are `[A-Z0-9-]+` by schema (world.py `_OBJECTIVE_ID_RE`), so the
-    non-ASCII load rides on titles and commit subjects. The trim keeps `other_session` on every
-    listed task — Maker reads its absence as "unknown, ask once".
+    8 task worktrees each carrying every artifact plus span rows (so `last_stage`/`last_seen`/
+    `other_session` are all populated), long non-ASCII commit subjects. The trim keeps
+    `other_session` on every listed task — Maker reads its absence as "unknown, ask once".
     """
-    metrics = [
-        {
-            "id": f"m{i}_" + "x" * 27,
-            "kind": "measured",
-            "target": 1000,
-            "value": 123456,
-            "higher_is_better": True,
-        }
-        for i in range(2)
-    ]
-    intents = [
-        {
-            "id": f"OBJ-{i:02d}-" + "X" * 73,
-            "state": "active",
-            "metric_id": metrics[i % 2]["id"],
-            "title": "가나다라마바사 " * 5,
-        }
-        for i in range(20)
-    ]
     slugs = [f"t{i}" + "s" * 38 for i in range(8)]
     subjects = tuple(f"feat: {'긴 커밋 제목 ' * 20}{n}" for n in range(3))
-    w = {"metrics": metrics, "intents": intents, "slugs": slugs, "subjects": subjects}
-    base = _build_intent_project(tmp_path, w)
+    base = _base(tmp_path, subjects)
+    (base / ".claude/observability").mkdir(parents=True)
+    for slug in slugs:
+        _task(base, slug)
     spans = base / ".claude/observability/stage-spans.jsonl"
     with spans.open("a", encoding="utf-8") as fh:
         for n, slug in enumerate(slugs):
@@ -385,13 +188,11 @@ def test_ac006_worst_case_end_to_end_through_cli(tmp_path: Path) -> None:
                 "session_id": "s1" if n % 2 else "s2",
             }
             fh.write(json.dumps(row) + "\n")
-    assert len(str(intents[0]["id"])) == 80
 
     text, d = _rendered(base)
     assert len(text.encode("utf-8")) <= MAX_BYTES, len(text.encode("utf-8"))
     assert "unavailable" not in text, text
     assert len(d["tasks"]) >= 3, d["tasks"]
-    assert len(d["intents"]["open"]) >= 3, d["intents"]
     for t in d["tasks"]:
         assert "other_session" in t, f"`other_session` trimmed from {t}"
         assert isinstance(t["other_session"], bool), t

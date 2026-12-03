@@ -39,8 +39,9 @@ def test_ac_001_top_help_hides_the_retired_commands(monkeypatch: pytest.MonkeyPa
     outputs.append(_help())
     for out in outputs:
         names = _commands(out)
-        assert {"make", "health", "remove"} <= names, out
-        assert not {"autopilot", "verify"} & names, out
+        # `health` left with SPEC-hm-diet; `profile` is another command that stays visible.
+        assert {"make", "profile", "remove"} <= names, out
+        assert "verify" not in names, out
 
 
 def test_ac_001_make_help_hides_the_persistence_flag() -> None:
@@ -56,7 +57,8 @@ def test_ac_001_autonomy_level_help_names_what_it_controls() -> None:
 
 
 def test_ac_001_hidden_commands_still_run_and_say_they_are_retired() -> None:
-    for name in ("verify", "autopilot"):
+    # `autopilot` was hidden here too until SPEC-hm-diet removed it (test_hm_diet_cli).
+    for name in ("verify",):
         result = runner.invoke(app, [name, "--help"])
         assert result.exit_code == 0, name
         assert "Retired in 0.64.0" in " ".join(_ANSI.sub("", result.output).split()), name

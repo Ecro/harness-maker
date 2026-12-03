@@ -5,7 +5,9 @@ is independent of it. Only the RELOCATED sections are checked — CLAUDE.md stay
 the moved text lives in `docs/reference/*.md` files CLAUDE.md links to, as the recorded *why*.
 
 Skips when the base commit is not in the object store (a shallow CI clone). Delete this test,
-rather than editing the list, when a relocated reference doc is deliberately rewritten.
+rather than editing the list, when a relocated reference doc is deliberately rewritten. The one
+exception is a retired FEATURE (SPEC-hm-diet): its section leaves the list and its moved lines
+are named in `RETIRED_LINES`, so the other sections keep their guard.
 
 Phase A.4 justified passes: `test_relocated_sections_survive` and
 `test_pinned_sections_stay_in_claude_md`
@@ -32,7 +34,15 @@ RELOCATED_SECTIONS = (
     "## 리뷰어 팬아웃은 언어 조건부다 — 기록만, 라우팅은 안 한다",
     "## Multi-session worktree (PLAN-worktree-cross-session-data-loss-defense"
     " + PLAN-multisession-worktree-concurrency)",
-    "## Second Brain 승급 파이프라인 (PLAN-second-brain-promotion)",
+)
+#: SPEC-hm-diet retired Second Brain (its section and doc link left CLAUDE.md) and `/hm:health`
+#: (its signal is now read through `hm check --harness`, so that line was rewritten).
+RETIRED_LINES = frozenset(
+    {
+        "- `/hm:health` (`readiness._dim_guardrails`) fails the `sessionid_envfile_registered` "
+        "signal when a rendered `hooks.json` lost the SessionStart hook (stale render → silent "
+        "degradation).",
+    }
 )
 #: The second-opinion block is a nested bullet list inside "Targets 정책", not a heading.
 RELOCATED_BULLET_PREFIX = "  - **Cross-model second opinion (multi-model)**"
@@ -102,7 +112,7 @@ def test_relocated_sections_survive() -> None:
     for heading in RELOCATED_SECTIONS:
         moved += _section_lines(base, heading)
     moved += _bullet_block(base, RELOCATED_BULLET_PREFIX)
-    missing = [ln for ln in moved if ln.strip() and ln.strip() not in corpus]
+    missing = [ln for ln in moved if ln.strip() and ln.strip() not in corpus | RETIRED_LINES]
     assert not missing, f"{len(missing)} relocated line(s) lost, first: {missing[:3]}"
 
 
@@ -138,6 +148,6 @@ def test_relocated_snapshots_are_classified_historical() -> None:
         for p in _linked_reference_docs()
         if "Relocated verbatim from `CLAUDE.md`" in p.read_text(encoding="utf-8")
     ]
-    assert len(snapshots) == 5
+    assert len(snapshots) == 4  # 5 until SPEC-hm-diet unlinked second-brain-promotion.md
     for p in snapshots:
         assert is_historical_doc(p.relative_to(_REPO)), p.name

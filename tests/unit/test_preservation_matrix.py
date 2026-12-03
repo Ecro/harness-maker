@@ -44,14 +44,14 @@ def test_m1_markdown_no_frontmatter(tmp_path: Path) -> None:
 # ─── M3: Markdown — hash mismatch, no markers → KEEP ─────────────────────────
 def test_m3_markdown_hash_mismatch_no_markers(tmp_path: Path) -> None:
     """User edited a shipped marker-less file → KEEP via legacy fallback."""
-    target = tmp_path / "stages" / "research.md"
+    target = tmp_path / "stages" / "execute.md"
     target.parent.mkdir(parents=True)
     target.write_text(
         "---\ncontent_hash: " + "0" * 64 + "\n---\n# user has heavily edited this\n",
         encoding="utf-8",
     )
     bp = Blueprint(
-        files=[FileEntry(path=Path("stages/research.md"), template="stages/research.md.j2")],
+        files=[FileEntry(path=Path("stages/execute.md"), template="stages/execute.md.j2")],
     )
     conflicts = reconcile(tmp_path, bp)
     assert conflicts[0].decision == ReconcileDecision.KEEP

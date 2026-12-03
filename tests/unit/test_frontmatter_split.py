@@ -104,16 +104,3 @@ def test_a_fence_inside_the_body_is_not_a_second_frontmatter() -> None:
     split = split_frontmatter(b"---\n" + _MAPPING + b"---\n" + body)
     assert split.status == "ok"
     assert split.body == body
-
-
-def test_second_brain_parse_frontmatter_keeps_its_contract() -> None:
-    """The vault parser delegates and still returns `(dict, str)` — `({}, text)` on a miss."""
-    from harness_maker.second_brain import parse_frontmatter
-
-    mapping, body = parse_frontmatter("---\ntype: note\n---\nhello\n")
-    assert mapping == {"type": "note"}
-    assert body == "hello\n"
-    assert parse_frontmatter("no fence\n") == ({}, "no fence\n")
-    # Non-mapping frontmatter: empty dict AND the body after the fence — the pre-change
-    # behaviour append_note / patch_note rely on (never the whole document).
-    assert parse_frontmatter("---\n- a\n---\nhello\n") == ({}, "hello\n")

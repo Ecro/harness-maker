@@ -14,7 +14,8 @@ import pytest
 
 _TEMPLATES = Path(__file__).parents[2] / "src" / "harness_maker" / "templates"
 
-_HEALTH = _TEMPLATES / "commands" / "hm" / "health.md.j2"
+# `health.md.j2`, the readiness tri-state's one rendered consumer, left with /hm:health in
+# SPEC-hm-diet, and its session-id guard with it.
 
 
 def _unescaped(line: str) -> str:
@@ -27,16 +28,6 @@ def _unescaped(line: str) -> str:
 def _read(path: Path) -> str:
     assert path.is_file(), f"template moved or was renamed: {path}"
     return path.read_text(encoding="utf-8")
-
-
-def test_health_template_passes_the_session_id() -> None:
-    """`hm cli health` is the only rendered consumer of the readiness tri-state."""
-    body = _read(_HEALTH)
-    assert "cli health" in body, "the health invocation moved — re-point this guard"
-    assert '--session-id "$HM_SESSION_ID"' in body, (
-        "health.md.j2 must forward the session id; without it every rendered harness "
-        "lands in the probe_wired branch and the live probe can never pass"
-    )
 
 
 def test_session_id_is_quoted_in_every_template_that_passes_it() -> None:

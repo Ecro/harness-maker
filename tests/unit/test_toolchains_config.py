@@ -138,21 +138,6 @@ def test_toolchains_survive_preset_switch() -> None:
     )
 
 
-def test_toolchains_survive_second_opinion_models_override() -> None:
-    from harness_maker import cli
-
-    answers = InterviewAnswers(toolchains=[ToolchainConfig.model_validate(_PY)])
-    result = cli._apply_dimension_overrides(
-        answers,
-        preset_override=None,
-        locale_override=None,
-        strictness_override=None,
-        targets_override=None,
-        second_opinion_models_override="codex",
-    )
-    assert [t.name for t in result.toolchains] == ["python"]
-
-
 # --- (d) structural: no construction site may omit a field -------------------------------
 
 

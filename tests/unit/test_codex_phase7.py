@@ -9,7 +9,7 @@ RED before Phase 7:
 
 GREEN after Phase 7:
 - stage_skill.md.j2 renders valid SKILL.md frontmatter
-- hm-research skill description mentions "harness-maker research stage"
+- hm-spec skill description mentions "harness-maker spec stage"
 - _codex_target_files() includes 9 existing + 7 stage + 1 loop = 19 skill paths
 
 ADR-001 overrides ADR-008: stage skills now embed procedure bodies directly,
@@ -87,28 +87,24 @@ def test_stage_skill_has_description_field(stage: str) -> None:
     )
 
 
-def test_stage_skill_research_mentions_harness_maker() -> None:
-    """hm-research SKILL.md must mention 'harness-maker' in description.
+def test_stage_skill_spec_mentions_harness_maker() -> None:
+    """hm-spec SKILL.md must mention 'harness-maker' in its description (was hm-research).
 
     ADR-001 overrides ADR-008: procedures are embedded in the skill body, not
     delegated via AGENTS.md. The AGENTS.md assertion is intentionally removed.
     """
-    rendered = _render_stage_skill("research")
-    assert "harness-maker" in rendered.lower(), (
-        "hm-research skill missing 'harness-maker' reference"
-    )
-    assert "research stage" in rendered.lower(), (
-        "hm-research skill description must mention 'research stage'"
-    )
+    rendered = _render_stage_skill("spec")
+    assert "harness-maker" in rendered.lower(), "hm-spec skill missing 'harness-maker' reference"
+    assert "spec stage" in rendered.lower(), "hm-spec skill description must mention 'spec stage'"
 
 
 # ── synthesize: _codex_stage_skills ───────────────────────────────────────────
 
 
-def test_codex_stage_skills_returns_7_entries() -> None:
-    """_codex_stage_skills() returns one entry per atomic stage (four since 0.64.0)."""
+def test_codex_stage_skills_returns_one_per_stage() -> None:
+    """_codex_stage_skills() returns one entry per atomic stage (three since SPEC-hm-diet)."""
     specs = _codex_stage_skills()
-    assert len(specs) == 4, f"Expected 4 stage skill specs, got {len(specs)}"
+    assert len(specs) == 3, f"Expected 3 stage skill specs, got {len(specs)}"
 
 
 def test_codex_stage_skills_output_paths() -> None:
@@ -185,4 +181,7 @@ def test_codex_target_files_total_skill_count() -> None:
     # world-model router + 4 stage + help.
     #
     # 12 → 11 (SPEC-opus55-stale-cuts): worktree-isolator retired.
-    assert len(out_paths) == 11, f"Expected 11 skill paths, got {len(out_paths)}"
+    #
+    # 11 → 5 (SPEC-hm-diet): intent-layer and the three rubric skills, hm-research and hm-help
+    # retired. project-knowledge + the world-model router + 3 stage skills.
+    assert len(out_paths) == 5, f"Expected 5 skill paths, got {len(out_paths)}"

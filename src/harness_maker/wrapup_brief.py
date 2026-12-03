@@ -19,9 +19,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from . import delegation_ledger
+from .git_root import resolve_base_root
 from .models import DELEGATABLE_STAGES, DelegationConfig
-from .second_opinion_invoke import resolve_base_root
 from .worktree import _valid_task_slug
 
 logger = logging.getLogger(__name__)
@@ -305,16 +304,8 @@ def main(argv: list[str] | None = None) -> int:
     ns = parser.parse_args(argv if argv is not None else sys.argv[1:])
 
     brief, verdict = derive_brief(Path(ns.root), stage=ns.stage, slug=ns.slug)
-    # EVERY invocation, not just the failures: a rate needs a denominator, and a writer
-    # that logs only degraded calls makes the dispatch rate divide by nothing.
-    delegation_ledger.append(
-        resolve_base_root(Path(ns.root).resolve()),
-        stage=ns.stage,
-        slug=ns.slug or (brief.slug if brief is not None else ""),
-        kind="brief",
-        status="ok" if verdict.ok else "degraded",
-        reason=None if verdict.ok else verdict.reason,
-    )
+    # It appended a `delegation_ledger` row on every call until SPEC-hm-diet took observability
+    # out of the rendered harness (G6); the ledger module stays for development use.
     print(
         json.dumps(
             {

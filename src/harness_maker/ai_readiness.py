@@ -260,7 +260,10 @@ def _deferred_items_footer(plan: ImprovementPlan) -> str:
     if not pieces:
         return ""
     total = plan.deferred_telemetry + plan.demoted_governance
-    return f"  … {total} item(s) deferred ({'; '.join(pieces)}). Run /hm:health for full list."
+    return (
+        f"  … {total} item(s) deferred ({'; '.join(pieces)}). "
+        "Run `hm check --slug <slug> --harness` for the score."
+    )
 
 
 def _format_action_row(a: ActionItem) -> str:

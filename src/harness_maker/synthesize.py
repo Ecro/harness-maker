@@ -1,8 +1,8 @@
 """Synthesizer — map preset+answers to deterministic Blueprint with FileEntry list.
 
-Four stage commands render (SPEC-hm-overhaul-p1 AC-004): research, spec, execute, wrapup. Each is
-one self-contained file. Agents and skills beyond the kept core render only when the config that
-uses them is on (second opinion, delegation, the lens fan-out).
+Three stage commands render (SPEC-hm-diet retired research): spec, execute, wrapup. Each is one
+self-contained file. Agents beyond the kept core render only when the config that uses them is
+on (delegation, the lens fan-out).
 """
 
 from __future__ import annotations
@@ -30,9 +30,6 @@ from harness_maker.models import (
 from harness_maker.strictness import write_strictness
 
 logger = logging.getLogger(__name__)
-
-#: The cross-model gate's skill; it renders only when `second_opinion.models` is non-empty.
-ROUND_STATE_SKILL = "second-opinion-gate"
 
 # Each tuple: (template path under templates/, output path under .claude/, context supplement)
 FileSpec = tuple[str, str, dict[str, Any]]
@@ -249,13 +246,11 @@ def _compute_install_ref() -> str:
 
 #: The stages that render (SPEC-hm-overhaul-p1 AC-004). `AtomicStage` keeps review and verify for
 #: the CLI that still parses them; Phase 2 deletes that.
-_ATOMIC_STAGES: list[str] = ["research", "spec", "execute", "wrapup"]
+_ATOMIC_STAGES: list[str] = ["spec", "execute", "wrapup"]
 assert set(_ATOMIC_STAGES) <= {s.value for s in AtomicStage}
 
 #: Agents every harness renders (D-1, D-3, and the judgment-AC oracle).
 _BASE_AGENTS: tuple[str, ...] = ("code-reviewer", "judgment-reviewer", "spec-validator")
-#: Rendered only when `second_opinion.models` is non-empty.
-_SECOND_OPINION_AGENTS: tuple[str, ...] = ("code-verifier", "consensus-arbiter")
 #: Rendered only when `delegation.stages` is non-empty.
 _DELEGATION_AGENTS: tuple[str, ...] = ("stage-delegate",)
 #: The lens reviewers (D-9): rendered, for the names in `reviewers.installed`, only when
@@ -268,17 +263,18 @@ LENS_REVIEWERS: tuple[str, ...] = (
     "ux-reviewer",
 )
 #: No longer rendered on any config (SPEC-hm-overhaul-p1 AC-004 "Not rendered").
-RETIRED_AGENTS: tuple[str, ...] = ("stuck", "security-auditor", "executor", "autoloop-coder")
-#: Every agent template that can still render.
-_ALL_AGENTS: list[str] = sorted(
-    {*_BASE_AGENTS, *_SECOND_OPINION_AGENTS, *_DELEGATION_AGENTS, *LENS_REVIEWERS}
+RETIRED_AGENTS: tuple[str, ...] = (
+    "stuck",
+    "security-auditor",
+    "executor",
+    "autoloop-coder",
+    # SPEC-hm-diet: the cross-model second opinion.
+    "code-verifier",
+    "consensus-arbiter",
 )
+#: Every agent template that can still render.
+_ALL_AGENTS: list[str] = sorted({*_BASE_AGENTS, *_DELEGATION_AGENTS, *LENS_REVIEWERS})
 _ALL_SKILLS: list[str] = [
-    "agent-quality-rubric",
-    "ai-readiness-rubric",
-    "context-linter",
-    # The typed-only surface for `hm intent` (reached through Maker).
-    "intent-layer",
     # SPEC-mission-context-loop S1: the capture path for code-absent project facts. The
     # always-loaded pointer (CLAUDE.md / AGENTS.md) names it in every preset.
     "project-knowledge",
@@ -293,18 +289,38 @@ RETIRED_SKILLS: tuple[str, ...] = (
     "refdocs-search",
     # SPEC-opus55-stale-cuts: it described the retired `worktree create execute` flow.
     "worktree-isolator",
+    # SPEC-hm-diet: the rubric/audit skills, the intent layer and the second-opinion gate.
+    "agent-quality-rubric",
+    "ai-readiness-rubric",
+    "context-linter",
+    "intent-layer",
+    "second-opinion-gate",
+)
+#: The SPEC-hm-diet skills a default 0.67 install wrote into `skills.installed`/`enabled`. They
+#: stay in the file like any inert value, but `inert_keys` does not warn on them: the harness put
+#: them there, not the user, so a warning on every `make` would be noise nobody can clear.
+#: (The 0.64.0 names keep the warning they already had.)
+HM_DIET_DEFAULT_SKILLS: frozenset[str] = frozenset(
+    {"agent-quality-rubric", "ai-readiness-rubric", "context-linter", "intent-layer"}
 )
 #: Stage commands and helper files that stopped rendering (IRR-002).
-RETIRED_COMMANDS: tuple[str, ...] = ("review", "verify", "configure", "loop", "loop-p5-batch")
+RETIRED_COMMANDS: tuple[str, ...] = (
+    "review",
+    "verify",
+    "configure",
+    "loop",
+    "loop-p5-batch",
+    # SPEC-hm-diet.
+    "research",
+    "health",
+    "metrics",
+    "help",
+)
 
 
 def _section(config_dump: dict[str, object] | None, key: str) -> dict[str, Any]:
     value = (config_dump or {}).get(key)
     return value if isinstance(value, dict) else {}
-
-
-def second_opinion_on(config_dump: dict[str, object] | None) -> bool:
-    return bool(_section(config_dump, "second_opinion").get("models"))
 
 
 def delegation_on(config_dump: dict[str, object] | None) -> bool:
@@ -326,8 +342,6 @@ def lens_agents(config_dump: dict[str, object] | None) -> list[str]:
 def rendered_agents(config_dump: dict[str, object] | None) -> list[str]:
     """The agents a render emits for this config, in a stable order."""
     names = set(_BASE_AGENTS) | set(lens_agents(config_dump))
-    if second_opinion_on(config_dump):
-        names |= set(_SECOND_OPINION_AGENTS)
     if delegation_on(config_dump):
         names |= set(_DELEGATION_AGENTS)
     return sorted(names)
@@ -335,10 +349,7 @@ def rendered_agents(config_dump: dict[str, object] | None) -> list[str]:
 
 def rendered_skills(config_dump: dict[str, object] | None) -> list[str]:
     """The fixed-name skills a render emits (the world-model skill renders at its handle)."""
-    names = list(_ALL_SKILLS)
-    if second_opinion_on(config_dump):
-        names.append(ROUND_STATE_SKILL)
-    return names
+    return list(_ALL_SKILLS)
 
 
 def _atomic_command_files(
@@ -407,7 +418,6 @@ def _atomic_command_files(
 # invokers). Summaries are short so summary + gate stays within the 120-char cap at the default
 # name; the Codex `hm-<stage>` skills reuse them.
 _STAGE_SUMMARIES: dict[str, str] = {
-    "research": "Optional: survey facts, prior art and alternatives into a RESEARCH doc.",
     "spec": "Lock what and why: acceptance criteria into a SPEC doc.",
     "execute": "Tests first, then code, then one review. Never commits.",
     "wrapup": "Close the work: gate, memory, one commit.",
@@ -419,28 +429,18 @@ def _stage_gate(world_model_name: str) -> str:
 
 
 _COMMAND_DESCRIPTIONS: dict[str, str] = {
-    "commands/hm/health.md": (
-        "Two-layer harness audit — structural integrity plus personalization drift."
-    ),
-    "commands/hm/metrics.md": (
-        "Delivery-metrics trend — change-failure rate and post-merge churn, with interpretation."
-    ),
     "commands/hm/make.md": "Re-render this project's harness after a plugin update.",
     "commands/hm/uninstall.md": "Remove harness-maker's generated files from this project.",
-    "commands/hm/help.md": "List the /hm: commands and what each one is for.",
 }
 
 
 #: Typed by the user only, never invoked through the Skill tool (HM-LIGHT-LANE lever 5), so
-#: their descriptions need not ride in every session's skill listing. `health` stays invocable:
-#: verify Check 2 tells the model to run it. Stage commands stay invocable: auto-advance uses
-#: the Skill tool.
+#: their descriptions need not ride in every session's skill listing. Stage commands stay
+#: invocable: Maker's Advance rule uses the Skill tool.
 _TYPED_ONLY_COMMANDS: frozenset[str] = frozenset(
     {
-        "commands/hm/metrics.md",
         "commands/hm/make.md",
         "commands/hm/uninstall.md",
-        "commands/hm/help.md",
     }
 )
 
@@ -483,9 +483,7 @@ _COMMUNICATION_VARIANT: dict[str, str] = {
     # entry for it. If it is ever added to _ALL_AGENTS, also add the matching
     # variant here.
     "code-reviewer": "reframe",
-    "code-verifier": "reframe",
     "concurrency-reviewer": "reframe",
-    "consensus-arbiter": "reframe",
     "judgment-reviewer": "reframe",
     "performance-reviewer": "reframe",
     "spec-validator": "reframe",
@@ -558,9 +556,7 @@ def _agent_files(
 # descriptions) close that re-introduction surface.
 _CODEX_AGENT_META: dict[str, str] = {
     "code-reviewer": "Reviews code changes for correctness, readability, maintainability, and basic security/performance hygiene",  # noqa: E501
-    "code-verifier": "Reduce-only verifier. Mode B (cross-model PIDA) is the only live caller and the default: accepted/rejected/duplicate/unresolved for second-opinion findings against injected oracle output. Mode A (the Pass 1.5 KEEP/DROP/DEMOTE reduction) is retained but no longer dispatched — its call site was removed. MUST NOT introduce new findings.",  # noqa: E501
     "concurrency-reviewer": "Reviews changes for race conditions, deadlocks, ISR safety, and async correctness",  # noqa: E501
-    "consensus-arbiter": "Aggregates findings from multiple reviewer agents via surface match + reasoning alignment + severity resolution; tags every finding consensus-passed | weak-consensus | manual-only",  # noqa: E501
     "judgment-reviewer": "Independently evaluates a judgment AC's subject against its rubric and returns a per-criterion verdict with cited locators (PLAN-judgment-ac-binding ADR-006). Read-only.",  # noqa: E501
     "performance-reviewer": "Reviews changes for hot-path regressions, allocation hotspots, and algorithmic inefficiency",  # noqa: E501
     "spec-validator": "Critiques a SPEC and its machine.yaml for missing or contradictory ACs, circular oracles, and irreversible decisions the ACs imply but do not list. Single pass, advisory — never blocks approval. Read-only.",  # noqa: E501
@@ -662,25 +658,6 @@ def _world_model_skill_files(
     ]
 
 
-# `repair_guard_force` judges the rendered Phase D.5 repair guard. It ships to every
-# harness because that step does — and because "does this step carry operative force"
-# is a semantic question, which is exactly what a literal-grep structural test cannot
-# answer (two attempts at a mechanical mutation control were circular; ADR-003).
-_ALL_RUBRICS: list[str] = ["claude_md", "agent_prompt", "skill", "repair_guard_force"]
-
-
-def _rubric_files() -> list[FileSpec]:
-    """Layer-2 rubric YAML data files for the LLM judge."""
-    return [
-        (
-            f"rubrics/{n}.yaml.j2",
-            f"rubrics/{n}.yaml",
-            {"name": n},
-        )
-        for n in _ALL_RUBRICS
-    ]
-
-
 # Locales that ship with first-party prose templates. Anything else falls back
 # to the English copy silently — matches `i18n.t()` fallback behavior in
 # `models.Locale` so users get readable assets regardless of free-text tag.
@@ -697,28 +674,6 @@ def _localized(stem: str, locale: str) -> str:
     """
     suffix = locale if locale in _TEMPLATE_LOCALES else "en"
     return f"{stem}.{suffix}.md.j2"
-
-
-def _schema_files(second_opinion_enabled: bool) -> list[FileSpec]:
-    """JSON Schema files rendered to ``.claude/schemas/*.json``.
-
-    PLAN-codex-second-llm-integration ADR-008 / PLAN-second-opinion-multi-model ADR-004:
-    schema is gated on the opt-in feature — rendered only when at least one
-    second-opinion model is configured. Path uses the inside-.claude/ convention
-    (no leading dot, no .claude/ prefix), so ``_is_schemas_json`` predicate matches
-    and ``_render_pure_json`` is the dispatch target (no provenance frontmatter;
-    external consumer is ``codex exec --output-schema``). Antigravity shares the same
-    finding schema (ADR-004 — one shared severity vocabulary).
-    """
-    if not second_opinion_enabled:
-        return []
-    return [
-        (
-            "schemas/second-opinion-finding.schema.json",
-            "schemas/second-opinion-finding.schema.json",
-            {},
-        ),
-    ]
 
 
 def _strict_fallback_dump() -> dict[str, Any]:
@@ -762,18 +717,11 @@ def _base_files(
         (_localized("memory/failures", locale), "memory/failures.md", {}),
         (_localized("memory/wiki", locale), "memory/wiki.md", {}),
         *_atomic_command_files(config_dump=config_dump),
-        ("commands/hm/health.md.j2", "commands/hm/health.md", {}),
-        # PLAN-cfr-churn-metrics (0.36.0): /hm:metrics is a manual, read-only
-        # command with no on/off flag — always rendered as the full CFR+churn
-        # command. `delivery_metrics` config holds only per-project tuning knobs.
-        ("commands/hm/metrics.md.j2", "commands/hm/metrics.md", {}),
         ("commands/hm/make.md.j2", "commands/hm/make.md", {}),
         ("commands/hm/uninstall.md.j2", "commands/hm/uninstall.md", {}),
-        (_localized("commands/hm/help", locale), "commands/hm/help.md", {}),
         *_skill_files(config_dump),
         *_world_model_skill_files(config_dump),
         *_agent_files(preset, agent_models, default_model, rendered_agents(config_dump)),
-        *_rubric_files(),
         # `.claude/hooks/hooks.json` is NOT rendered (ADR-005 of
         # PLAN-permission-deny-and-hooks-wiring). Claude Code reads project hooks ONLY
         # from settings files; that path is valid for a PLUGIN bundle only, so everything
@@ -810,19 +758,10 @@ def _codex_target_files(
     profiles, and SPEC-retired-wiring stopped `make` from writing them into
     the user's `~/.codex/config.toml`.
     """
-    from harness_maker.render import _make_env  # local import: avoid cycle
 
     if config_dump is None:
         config_dump = _strict_fallback_dump()
-    env = _make_env()
-    install_ref = _compute_install_ref()
     agents = rendered_agents(config_dump)
-    help_locale_raw = str(config_dump.get("locale", "en")) if config_dump else "en"
-    help_body = env.get_template(_localized("commands/hm/help", help_locale_raw)).render(
-        harness_maker_src_path=install_ref,
-        is_codex=True,
-        config=config_dump,
-    )
     return [
         (
             "codex/config.toml.j2",
@@ -843,11 +782,6 @@ def _codex_target_files(
         *_codex_skill_files(config_dump),
         *_world_model_skill_files(config_dump, prefix=".agents/"),
         *_codex_stage_skills(config_dump=config_dump),
-        (
-            "codex/help_skill.md.j2",
-            ".agents/skills/hm-help/SKILL.md",
-            {"help_body": help_body},
-        ),
     ]
 
 
@@ -870,13 +804,7 @@ def _codex_skill_files(config_dump: dict[str, object] | None = None) -> list[Fil
 # HM-LIGHT-LANE lever 5 added the next three: no stage prompt invokes them by name and none is
 # meant to self-trigger, yet every session carried their descriptions in the skill listing.
 # `security-scanner` stays visible: security-reviewer defers to it when available.
-_TYPED_ONLY_SKILLS: tuple[str, ...] = (
-    "intent-layer",
-    "project-knowledge",
-    "agent-quality-rubric",
-    "ai-readiness-rubric",
-    "context-linter",
-)
+_TYPED_ONLY_SKILLS: tuple[str, ...] = ("project-knowledge",)
 
 
 #: Claude Code reads the flag from frontmatter; derived here, as `_TYPED_ONLY_COMMANDS` is
@@ -1066,7 +994,6 @@ def synthesize(
     file_specs: list[FileSpec] = [
         *base_specs,
         # PLAN-second-opinion-multi-model ADR-004 — schema only when a model is configured.
-        *_schema_files(answers.second_opinion.enabled),
     ]
 
     if Target.CODEX in answers.targets:

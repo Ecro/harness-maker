@@ -206,23 +206,3 @@ def test_seeding_still_fills_when_no_harness_yaml_exists(tmp_path: Path) -> None
     """The key-presence guard must not turn fill-if-empty into never-fill on a fresh install."""
     (tmp_path / "pyproject.toml").write_text("[tool.uv]\n[tool.ruff]\n", encoding="utf-8")
     assert [g.name for g in _seed([], tmp_path)] == ["python"]
-
-
-# --- end-to-end: a seeded fixture yields a LABELLED block ---------------------------------
-
-
-def test_seeded_config_yields_a_labelled_block(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Not only unlabelled repo-wide context. This is what `{path}` presence buys."""
-    from harness_maker import second_opinion_oracle as soo
-
-    _pkg(tmp_path, {"vitest": "^2", "eslint": "^9"})
-    groups = detect_toolchains(tmp_path)
-
-    monkeypatch.setattr(soo, "_changed_files", lambda _root: {"src/App.tsx"})
-    monkeypatch.setattr(soo, "_load_toolchains", lambda _root: groups)
-    monkeypatch.setattr(soo, "_run_argv", lambda argv, root: f"ran {argv[0]}")
-
-    out = soo.gather([{"id": "f-1", "file": "src/App.tsx"}], tmp_path)
-    assert "### oracle for id(s)=f-1" in out, f"seeded config produced no labelled block:\n{out}"

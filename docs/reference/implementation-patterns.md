@@ -65,7 +65,7 @@ Integration test 는 `tests/integration/` 에 두고 `pytest.mark.skipif(not os.
 ### Worktree cleanup 정책
 - 정상 종료: cleanup 은 **설정이 아니라 finalize 의 status 인자**가 결정한다. `cleanup(wt, on_success=True)` 는 force 제거(작업 복사본 무조건 삭제), `on_success=False` 는 non-force 제거(dirty 면 git 이 거부 — 의도된 안전망). **`harness.yaml.worktree.cleanup` 이라는 키는 존재하지 않는다** — 어떤 preset 템플릿도 렌더한 적 없고 어떤 코드도 읽지 않는다. 이 문서가 `(default on_success)` 라고 적어 설정 가능한 것처럼 읽히게 했던 것이 오류다 (PLAN-worktree-side-defaults 에서 확인).
 - **autoloop iter / phase blocker 발생 시 강제 cleanup**: `worktree.cleanup_all(force=True)` 호출 → halt 전 모든 `.worktrees/*` 제거 (디스크 누적 방지). 단, `--debug-worktree` 플래그 시 보존.
-- stale-artifact janitor: `prune_stale(base)` 가 **`worktree create` 시점에만** 실행된다 (`_cli_create`, `--debug-worktree` 시 skip). orphan `.hm-loop-*` 마커, dangling `.worktrees/*`, 그리고 finalize-stash ref 를 정리한다. ref drain 정책: stash object 가 이미 사라진(gc/drop) ref 는 즉시 제거(복원할 내용 없음), 살아있지만 내용이 HEAD 에 없는 ref 는 preserve+warn (PLAN-worktree-base-artifact-pollution ADR-005). **24h/주기 기반 hook 은 없다** — 예전 문서의 "weekly `/hm:health` cleanup" 주장은 코드에 존재한 적 없는 오류였다.
+- stale-artifact janitor: `prune_stale(base)` 가 **`worktree create` 시점에만** 실행된다 (`_cli_create`, `--debug-worktree` 시 skip). orphan `.hm-loop-*` 마커, dangling `.worktrees/*`, 그리고 finalize-stash ref 를 정리한다. ref drain 정책: stash object 가 이미 사라진(gc/drop) ref 는 즉시 제거(복원할 내용 없음), 살아있지만 내용이 HEAD 에 없는 ref 는 preserve+warn (PLAN-worktree-base-artifact-pollution ADR-005). **24h/주기 기반 hook 은 없다** — 예전 문서의 "weekly `hm:health` cleanup" 주장은 코드에 존재한 적 없는 오류였다.
 - orphan-branch sweep + **landed-marker** (PLAN-worktree-deliverable-blocks-create ADR-003/004): finalize 성공 시 `refs/hm-landed/v1/<branch>` 에 worktree 브랜치 tip SHA 를 기록한다 (`_write_landed_marker`, cleanup 직전·clean/dirty base 양쪽). `prune_stale` 의 브랜치 sweep 은 marker SHA == 현재 tip 이면 (worktree dir 부재 시) **content 재비교 없이** 삭제 — 후속 HEAD 편집에도 안전하고, 이름 충돌로 재생성된 동명 브랜치는 tip 이 달라 marker 불일치 → preserve-biased content-gate 로 빠진다. marker 없는 legacy 브랜치는 기존 `_branch_content_in_head` fallback. **모든 삭제 경로(marker-sweep, content-gate, `--force`)가 같은 op 에서 marker ref 도 삭제**하고, branch 없는 orphan `refs/hm-landed/v1/*` 는 prune 시 reap → ref 누적 0. create 시 preserved-branch 경고 벽은 **1줄 요약**으로 collapse (`_print_prune_warnings`).
 - `prune-branches [--force]` CLI (ADR-004): 누적된 legacy `execute-*` 브랜치 backlog 를 정리. flag 없으면 `prune_stale` 와 동일 gate (marker/content 검증된 것만 sweep, 나머지는 `git log -p <branch>` 힌트와 함께 preserve). `--force` 는 markerless/diverged 브랜치까지 삭제하되 삭제 전 per-branch recovery 힌트를 출력 (reflog `wip(execute)` 커밋은 gc 윈도우까지 생존). `--force` 는 명시 파싱 (substring 검사 아님).
 - **Cursor 와 공유 시 주의**: prefix 매치로 자기 것만 cleanup (`execute-*`, `plan-*`, `phase-*`, `autoloop-*`). Cursor 가 만든 worktree (다른 prefix) 는 건드리지 않음.
@@ -102,12 +102,12 @@ def normalize_for_snapshot(text: str) -> str:
 
 ### Communication variant policy (PLAN-antisycophancy-2026-05)
 
-- 새 agent dispatcher template 추가 시 source frontmatter 에 `communication_variant: full|reframe|soft` **필수**. 누락 시 render 시 Jinja `UndefinedError` + `/hm:health` Layer 1 `communication_protocol` sub-check 가 actionable item 으로 surface (silent-miss = R4 canonical failure mode).
+- 새 agent dispatcher template 추가 시 source frontmatter 에 `communication_variant: full|reframe|soft` **필수**. 누락 시 render 시 Jinja `UndefinedError` + `hm check --harness` 의 `communication_protocol` sub-check 가 actionable item 으로 surface (silent-miss = R4 canonical failure mode).
 - 분류:
   - **FULL** — 일반 executor 형 (autoloop-coder, executor, stuck, trajectory-monitor — JSON output, REFRAME inapplicable).
   - **REFRAME** — reviewer / evaluator 형 (10 reviewer agents). FULL + "Input Processing" 섹션 (confirmation bias 완화).
   - **SOFT** — idea / brainstorm 형. 현재 consumer 없음 (dormant ship).
 - Output frontmatter / TOML metadata 에는 키 노출 X — body 안 HTML comment 마커 `<!-- @hm:communication_variant: X -->` 로만 식별. Cursor `.mdc` / Codex TOML strict parser 호환 (ADR-004).
-- Skill 도 동일 패턴, **4 LLM-judgment skill 만 적용** — agent-quality-rubric, ai-readiness-rubric, security-scanner, refdocs-search (ADR-005, reduced from 5 in 0.22.3 per ADR-0007). 7 procedural skill 제외.
+- Skill 도 동일 패턴이지만 **현재 적용 대상 skill 없음** — 마지막 LLM-judgment skill 둘(agent-quality-rubric, ai-readiness-rubric)이 SPEC-hm-diet 에서 은퇴했다 (ADR-005). procedural skill 은 제외.
 - Render path: `render._extract_source_communication_variant` 가 pre-render 단계에서 source frontmatter 에서 regex 로 추출 (yaml.safe_load 는 `{{ name }}` 같은 Jinja expression 에 fail). Codex 는 dispatcher source 우회하므로 `synthesize._COMMUNICATION_VARIANT` table 명시.
-- 변경 후 `/hm:health` 실행하여 silent-miss + source ↔ output drift 확인.
+- 변경 후 `hm check --harness` 실행하여 silent-miss + source ↔ output drift 확인.

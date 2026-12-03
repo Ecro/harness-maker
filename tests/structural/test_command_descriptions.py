@@ -62,7 +62,7 @@ def test_every_rendered_command_has_a_non_empty_description(rendered: Path) -> N
     paths = _command_paths(rendered)
     # Non-vacuity: a mistyped glob would make an all-pass loop over zero files.
     # 15 -> 14: `/hm:plan` was removed (SPEC-plan-stage-absorption IRR-001).
-    assert len(paths) >= 9, [p.name for p in paths]  # nine since 0.64.0
+    assert len(paths) >= 5, [p.name for p in paths]  # nine since 0.64.0, five since hm-diet
     missing = [p.name for p in paths if not str(_frontmatter(p).get("description", "")).strip()]
     assert missing == []
 
@@ -90,7 +90,7 @@ def test_descriptions_are_distinguishable(rendered: Path) -> None:
 def test_no_target_renders_a_command_outside_the_claude_path() -> None:
     """The premise ADR-016's parser answer rests on. See this module's docstring."""
     paths = [str(f.path) for f in _blueprint().files]
-    assert len(paths) > 40  # non-vacuity
+    assert len(paths) > 25  # non-vacuity (28 since SPEC-hm-diet)
     stray = [p for p in paths if "commands/" in p and not p.startswith("commands/hm/")]
     assert stray == []
 
@@ -99,5 +99,5 @@ def test_the_description_survives_into_a_side_preset_render(tmp_path: Path) -> N
     """The other preset renders a different command set; both must carry the field."""
     render(_blueprint(Preset.SIDE), tmp_path, freeze_time=DEFAULT_FREEZE_TIME)
     paths = _command_paths(tmp_path)
-    assert len(paths) >= 9
+    assert len(paths) >= 5
     assert all(str(_frontmatter(p).get("description", "")).strip() for p in paths)

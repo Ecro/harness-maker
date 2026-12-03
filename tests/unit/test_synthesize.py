@@ -53,7 +53,9 @@ def test_side_file_count_in_range() -> None:
     # spec-machine-full}.md`, the preamble and the full-lane PLAN and schema text (IRR-004).
     # 71 → 31 (0.64.0, SPEC-hm-overhaul-p1): four stages, no `.claude/stages/` or `.claude/hm/`,
     # no configure/review/verify/loop commands, three base agents, six base skills.
-    assert 28 <= len(SIDE_FILES) <= 31
+    # 28 → 16 (SPEC-hm-diet): research/health/metrics/help commands, the rubric skills, the
+    # intent-layer skill and `intent.yaml` retired.
+    assert len(SIDE_FILES) == 16
 
 
 def test_synthesize_side_returns_blueprint() -> None:
@@ -127,7 +129,9 @@ def test_synthesize_fused_workflow_command_count() -> None:
     # follows the enum and there is no second place to forget.
     # 0.64.0 (SPEC-hm-overhaul-p1): 4 atomic + 5 fixed (health/metrics/make/uninstall/help);
     # configure, review, verify, loop and loop-p5-batch retired, so `loop.enabled` is inert.
-    expected = 4 + 5
+    # SPEC-hm-diet: 3 atomic (research retired) + 2 fixed (make/uninstall; health, metrics and
+    # help retired).
+    expected = 3 + 2
     assert len(cmd_paths) == expected
 
 
@@ -343,16 +347,14 @@ def test_synthesize_ko_locale_propagates_into_atomic_command_body(tmp_path: Path
 
     # `plan.md` used to carry the second half of this check via its "conduct in `ko`" line.
     # SPEC-plan-stage-absorption removed the stage and that phrase existed nowhere else, so the
-    # coverage moves to the other two locale-bearing stage bodies rather than shrinking to one.
+    # coverage moved to spec and research. SPEC-hm-diet retired research, so spec carries it.
     spec_text = (tmp_path / "commands/hm/spec.md").read_text()
-    research_text = (tmp_path / "commands/hm/research.md").read_text()
 
     assert "talk to the user in `ko`" in spec_text, "spec.md still bakes en into stage body"
-    assert "talk to the user in `ko`" in research_text, "research.md still bakes en into stage body"
 
     # No bare `en` directive should leak through for ko-locale renders. We
     # whitelist the legend text that lists the mapping (`en→English, ...`).
-    for name, text in (("spec.md", spec_text), ("research.md", research_text)):
+    for name, text in (("spec.md", spec_text),):
         en_directives = [
             line for line in text.splitlines() if "`en`" in line and "en→English" not in line
         ]

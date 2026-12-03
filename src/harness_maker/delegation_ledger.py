@@ -277,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     # Imported here, not at module scope: `readiness` reads this ledger, and hoisting the
     # invoker's import would drag a subprocess-heavy module into the health path for a
     # function only the CLI uses.
-    from .second_opinion_invoke import resolve_base_root
+    from .git_root import resolve_base_root
 
     append(
         resolve_base_root(Path(ns.root).resolve()),

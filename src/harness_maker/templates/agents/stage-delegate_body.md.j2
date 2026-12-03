@@ -79,9 +79,6 @@ work you actually did is strictly better than reporting the work you meant to do
   "stage": "wrapup",
   "wiki_slugs": ["slug-of-each-wiki-entry-written"],
   "failure_slugs": ["slug-of-each-failure-entry-touched"],
-  "promotion_candidates": 3,
-  "promoted_slugs": ["slug-promoted-to-the-second-brain"],
-  "promotion_skips": [{"slug": "considered-but-not-promoted", "reason": "project-local"}],
   "documents_updated": ["CHANGELOG.md", "work-docs/PLAN-slug.md"]
 }
 ```
@@ -104,20 +101,9 @@ when it resolves INSIDE the repository — a worktree-rooted one such as
 outside is rejected outright. That check is a security boundary, not a formatting preference,
 so repo-relative is simply the form with nothing to get wrong.
 
-Four rules the reconciler enforces, so getting them wrong costs a round trip:
-
-1. **`promotion_candidates` must equal `len(promoted_slugs) + len(promotion_skips)`.**
-   Every candidate you evaluated is either promoted or skipped with a reason. This is
-   the check that makes an invented "N candidates, M promoted" line detectable.
-2. **Every skip needs a real reason.** "Skipped" alone is unauditable, and the reason
-   is what makes under-promotion diagnosable instead of merely visible.
-3. **Zero candidates is a valid receipt.** If nothing this round was durable
-   cross-project knowledge, say zero. Do not manufacture a note to make the number
-   look better — a synthetic entry is worse than an honest zero, and the reconciler
-   cannot tell them apart.
-
-4. **Report what you did, not what you meant to do.** Every claim is reconciled against the
-   files on disk. An unsupported claim surfaces as a mismatch; an honest omission does not.
+**Report what you did, not what you meant to do.** The reconciler checks every claim against
+the files on disk, so getting it wrong costs a round trip: an unsupported claim surfaces as a
+mismatch; an honest omission does not.
 
 Slugs must match the headings you actually wrote (`## [wiki:<category>] <slug> | …`),
 exactly — the reconciler matches whole slugs, not substrings.

@@ -29,6 +29,15 @@ _KEYWORD = {"Step": "Step", "Steps": "Step", "Phase": "Phase", "Phases": "Phase"
 _KEYWORD["Checks"] = "Check"
 
 
+def _hm_diet_cut(key: tuple[str, str]) -> bool:
+    """A key SPEC-hm-diet removed with its subject: the whole research stage.
+
+    This ledger records the 0.64.0 cut and is not rewritten for later ones, so those keys are
+    exempt from "kept, so still rendered".
+    """
+    return key[0] == "research"
+
+
 def _ref_registry(tmp: Path) -> ModuleType:
     source = subprocess.run(
         ["git", "-C", str(REPO_ROOT), "show", f"{REF_SHA}:src/harness_maker/step_sensitivity.py"],
@@ -153,7 +162,9 @@ def test_ac003_ledger_covers_db19f023_registry(
     ref_keys = {e.key for e in ref.REGISTRY}
     in_ledger = {k for keys, _, _ in ledger for k in keys}
     assert in_ledger <= ref_keys, sorted(in_ledger - ref_keys)
-    unlisted_missing = sorted(k for k in ref_keys - in_ledger if k not in rendered)
+    unlisted_missing = sorted(
+        k for k in ref_keys - in_ledger if k not in rendered and not _hm_diet_cut(k)
+    )
     assert unlisted_missing == [], (
         f"not in the ledger, so KEPT, yet not rendered: {unlisted_missing}"
     )
@@ -216,7 +227,7 @@ def test_ac003_no_inv_heading_is_cut(
                 bad.append(f"{key}: the new owner lacks the moved function")
     for key, cls in classes.items():
         listed = any(key in keys for keys, _, _ in ledger)
-        if cls == "INV" and not listed and key not in rendered:
+        if cls == "INV" and not listed and key not in rendered and not _hm_diet_cut(key):
             bad.append(f"{key}: INV, unlisted and gone")
     assert bad == []
 

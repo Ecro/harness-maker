@@ -209,14 +209,10 @@ def _venv(tree: Path) -> None:
     )
 
 
-def rebuild(cache: Path, tmp: Path, run: str, *, harness_line: str | None = None) -> Path:
+def rebuild(cache: Path, tmp: Path, run: str) -> Path:
     template = _template(cache, _task(run))
     tree = tmp / run
     shutil.copytree(template, tree, symlinks=True)
-    if harness_line is not None:
-        reviewer = tree / ".claude" / "agents" / "code-reviewer.md"
-        reviewer.write_text(reviewer.read_text(encoding="utf-8") + harness_line, encoding="utf-8")
-        _git(tree, "commit", "-q", "-am", "harness line")
     _git(tree, "apply", "--binary", "--whitespace=nowarn", str(FIXTURES / run / "patch.diff"))
     _venv(tree)
     return tree
@@ -251,7 +247,6 @@ def project(result: dict[str, Any]) -> dict[str, Any]:
         "approval": {"state": sec["approval"]["state"], "ok": sec["approval"]["ok"]},
         "gates": {"ok": sec["gates"]["ok"]},
         "ac": {"ok": sec["ac"]["ok"]},
-        "security": {"ok": sec["security"]["ok"], "gating": len(sec["security"]["findings"])},
     }
     if sec["ac"].get("reason") == "skip-path SPEC with a code change":
         out["ac"]["reason"] = sec["ac"]["reason"]
@@ -259,7 +254,10 @@ def project(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def _expected(run: str) -> dict[str, Any]:
+    """The recorded verdicts. SPEC-hm-diet retired the `security` section, which every one of the
+    36 runs recorded as passing with no gating finding, so it leaves the comparison."""
     data: dict[str, Any] = json.loads((FIXTURES / run / "expected.json").read_text("utf-8"))
+    assert data["verdicts"].pop("security") == {"ok": True, "gating": 0}, run
     return data
 
 
@@ -308,40 +306,13 @@ CONTROL_RUN = "t1-hm-1"
 CONTROL_SRC = "timeparse/format.py"
 
 
-def _secret_line() -> str:
-    return "# " + "AKIA" + "Q" * 16 + "\n"  # built at runtime: the repo must not hold one
-
-
 def test_ac006_negative_controls(cache: Path, tmp_path: Path) -> None:
     expected = _expected(CONTROL_RUN)
     base = expected["verdicts"]
     slug = expected["slug"]
     home = tmp_path / "home"
 
-    # 1. A secret-shaped line in the change's own source file flips security, and only it.
-    tree = rebuild(cache, tmp_path / "secret", CONTROL_RUN)
-    try:
-        src = tree / CONTROL_SRC
-        src.write_text(src.read_text(encoding="utf-8") + _secret_line(), encoding="utf-8")
-        got = project(hm_check(tree, slug, home))
-        assert got["security"]["ok"] is False
-        assert got["security"]["gating"] >= 1
-        assert {k: v for k, v in got.items() if k != "security"} == {
-            k: v for k, v in base.items() if k != "security"
-        }
-    finally:
-        shutil.rmtree(tree, ignore_errors=True)
-
-    # 2. The same line in a committed, untouched harness file is out of scope.
-    tree = rebuild(cache, tmp_path / "harness", CONTROL_RUN, harness_line=_secret_line())
-    try:
-        result = hm_check(tree, slug, home)
-        assert project(result) == base
-        assert result["sections"]["security"]["out_of_scope"] >= 1
-    finally:
-        shutil.rmtree(tree, ignore_errors=True)
-
-    # 3. Reverting the source change while keeping its tests flips gates, and only it.
+    # Reverting the source change while keeping its tests flips gates, and only it.
     tree = rebuild(cache, tmp_path / "revert", CONTROL_RUN)
     try:
         _git(tree, "checkout", "HEAD", "--", CONTROL_SRC)

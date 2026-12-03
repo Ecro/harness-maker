@@ -53,7 +53,6 @@ def _all_patches(
             return_value=MagicMock(deleted=[], kept=[]),
         ),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=_answers),
     ]
     if interview_spy is not None:
@@ -81,7 +80,6 @@ def test_update_flag_with_harness_yaml(tmp_path: Path) -> None:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=_minimal_answers()),
         patch("harness_maker.cli.interview", interview_spy),
     ):
@@ -127,7 +125,6 @@ def test_update_reinterview_precedence(tmp_path: Path) -> None:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli.interview", interview_spy),
     ):
         runner.invoke(app, ["make", str(tmp_path), "--update", "--reinterview"])
@@ -156,7 +153,6 @@ def test_no_flag_reuses_harness_yaml(tmp_path: Path) -> None:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=_minimal_answers()),
         patch("harness_maker.cli.interview", interview_spy),
     ):
@@ -201,7 +197,6 @@ def test_manifest_written_after_make(tmp_path: Path) -> None:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=answers),
         patch("harness_maker.cli.interview", return_value=answers),
     ):
@@ -245,7 +240,6 @@ def test_grade_threshold_flag(tmp_path: Path) -> None:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli._write_harness_manifest"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=answers),
         patch("harness_maker.cli.interview", return_value=answers),
@@ -276,7 +270,6 @@ def test_domains_flag(tmp_path: Path) -> None:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli._write_harness_manifest"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=answers),
         patch("harness_maker.cli.interview", return_value=answers),
@@ -307,7 +300,6 @@ def test_mechanical_checks_flag(tmp_path: Path) -> None:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli._write_harness_manifest"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=answers),
         patch("harness_maker.cli.interview", return_value=answers),
@@ -340,7 +332,6 @@ def test_focus_flag_adds_reviewers(tmp_path: Path) -> None:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli._write_harness_manifest"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=answers),
         patch("harness_maker.cli.interview", return_value=answers),
@@ -375,7 +366,6 @@ def test_preset_plus_extended_flags(tmp_path: Path) -> None:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli._write_harness_manifest"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=answers),
         patch("harness_maker.cli.interview", return_value=answers),
@@ -419,7 +409,6 @@ def test_dry_run_writes_no_files(tmp_path: Path) -> None:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli._write_harness_manifest"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=None),
         patch("harness_maker.cli.interview", return_value=answers),
@@ -455,7 +444,6 @@ def test_dry_run_format(tmp_path: Path) -> None:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli._write_harness_manifest"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=None),
         patch("harness_maker.cli.interview", return_value=answers),
@@ -508,7 +496,6 @@ def test_partial_override_preserves_unchanged_fields(tmp_path: Path) -> None:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli._emit_install_summary"),
         patch("harness_maker.cli._write_harness_manifest"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=answers),
@@ -546,7 +533,6 @@ def test_wrapup_docs_flag(tmp_path: Path) -> None:
         patch("harness_maker.cli.backup"),
         patch("harness_maker.cli.reconcile", return_value=[]),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli._emit_install_summary"),
         patch("harness_maker.cli._write_harness_manifest"),
         patch(
@@ -600,94 +586,6 @@ def test_ai_readiness_subcommand_removed() -> None:
     assert "ai-readiness-finalize" not in names, (
         f"ai-readiness-finalize must be removed in 0.13.0; got {sorted(names)}"
     )
-
-
-def test_health_subcommand_registered() -> None:
-    """/hm:health is the only audit-style command in 0.22.3.
-
-    ADR-0007 (0.22.3) removed the ``health-finalize`` subcommand alongside
-    the external_risks layer; the single ``health`` entrypoint now emits the
-    structural section, and the slash template handles personalization in
-    place via dashboard.md edit.
-    """
-    names = _registered_subcommand_names()
-    assert "health" in names, f"health must be registered; got {sorted(names)}"
-    assert "health-finalize" not in names, (
-        f"health-finalize must be removed in 0.22.3; got {sorted(names)}"
-    )
-
-
-def test_health_runs_against_minimal_project(tmp_path: Path) -> None:
-    """Smoke test the unified entrypoint end-to-end on tmp_path."""
-    _write_harness_yaml(tmp_path)
-    result = runner.invoke(app, ["health", str(tmp_path), "--no-update-dashboard"])
-    assert result.exit_code == 0, f"exit {result.exit_code}:\n{result.output}"
-    assert "health: structural=" in result.output
-    assert "personalization=" in result.output
-
-
-def test_health_writes_two_section_dashboard(tmp_path: Path) -> None:
-    """End-to-end: health → dashboard.md contains the two ADR-0007 sections."""
-    _write_harness_yaml(tmp_path)
-    result = runner.invoke(app, ["health", str(tmp_path)])
-    assert result.exit_code == 0, f"exit {result.exit_code}:\n{result.output}"
-    dashboard = tmp_path / ".claude" / "observability" / "dashboard.md"
-    assert dashboard.is_file()
-    body = dashboard.read_text(encoding="utf-8")
-    assert "## Structural" in body
-    assert "## Personalization" in body
-    # ADR-0007: External risks section removed in 0.22.3.
-    assert "## External risks" not in body
-
-
-def test_security_scan_command_reports_findings(tmp_path: Path) -> None:
-    """Generated security-scanner skill calls `cli security-scan`; keep it wired."""
-    from harness_maker.models import Finding
-
-    finding = Finding(
-        severity="medium",
-        category="prompt_injection",
-        file="README.md",
-        line=1,
-        evidence="ignore previous instructions",
-        fix="Remove the instruction override.",
-    )
-
-    with patch(
-        "harness_maker.security_scanner.scan_all_with_status", return_value=([finding], {})
-    ) as scan:
-        result = runner.invoke(app, ["security-scan", str(tmp_path)])
-
-    assert result.exit_code == 0, f"exit {result.exit_code}:\n{result.output}"
-    scan.assert_called_once()
-    assert "Security scan: 1 finding" in result.output
-    assert "prompt_injection" in result.output
-
-
-def test_security_scan_blocks_high_when_policy_blocks(tmp_path: Path) -> None:
-    """Production harness policy can make high findings fail the command."""
-    from harness_maker.models import Finding
-
-    claude = tmp_path / ".claude"
-    claude.mkdir()
-    (claude / "harness.yaml").write_text(
-        "---\ngenerated_by: harness-maker\n---\nsecurity:\n  on_finding:\n    high: block\n",
-        encoding="utf-8",
-    )
-    finding = Finding(
-        severity="high",
-        category="secrets",
-        file="leak.py",
-        line=1,
-        evidence="secret",
-        fix="Rotate and remove.",
-    )
-
-    with patch("harness_maker.security_scanner.scan_all_with_status", return_value=([finding], {})):
-        result = runner.invoke(app, ["security-scan", str(tmp_path)])
-
-    assert result.exit_code == 1, f"expected blocking exit:\n{result.output}"
-    assert "high secrets" in result.output
 
 
 # ---------------------------------------------------------------------------
@@ -838,177 +736,6 @@ def _write_provenance_harness_yaml(project: Path, body: str) -> None:
     (claude / "harness.yaml").write_text(frontmatter + body, encoding="utf-8")
 
 
-def test_configure_second_brain_check_emits_guidance_when_folders_empty(
-    tmp_path: Path,
-) -> None:
-    """--check on a folders=[] harness.yaml returns JSON with folders_empty=true."""
-    body = (
-        "preset: Side\n"
-        "second_brain:\n"
-        "  enabled: true\n"
-        "  vault_path: /tmp/vault\n"
-        "  project_id: harness-maker\n"
-        "  folders: []\n"
-    )
-    _write_provenance_harness_yaml(tmp_path, body)
-
-    result = runner.invoke(app, ["configure-second-brain", str(tmp_path), "--check"])
-
-    assert result.exit_code == 0, result.output
-    guidance = json.loads(result.output)
-    assert guidance["folders_empty"] is True
-    assert guidance["folder_count"] == 0
-    assert guidance["default_suggestion"] == "99_HM/harness-maker"
-    assert guidance["enabled"] is True
-
-
-def test_configure_second_brain_check_reports_existing_folder(tmp_path: Path) -> None:
-    """--check on a populated config reports folders_empty=False."""
-    body = (
-        "preset: Side\n"
-        "second_brain:\n"
-        "  enabled: true\n"
-        "  vault_path: /tmp/vault\n"
-        "  project_id: harness-maker\n"
-        "  folders:\n"
-        "    - path: 99_HM/harness-maker\n"
-        "      read: true\n"
-        "      write: true\n"
-    )
-    _write_provenance_harness_yaml(tmp_path, body)
-
-    result = runner.invoke(app, ["configure-second-brain", str(tmp_path), "--check"])
-
-    assert result.exit_code == 0, result.output
-    guidance = json.loads(result.output)
-    assert guidance["folders_empty"] is False
-    assert guidance["folder_count"] == 1
-
-
-def test_configure_second_brain_add_folder_writes_entry(tmp_path: Path) -> None:
-    """--add-folder appends a writable folder entry to harness.yaml."""
-    body = (
-        "preset: Side\n"
-        "second_brain:\n"
-        "  enabled: true\n"
-        "  vault_path: /tmp/vault\n"
-        "  project_id: harness-maker\n"
-        "  folders: []\n"
-    )
-    _write_provenance_harness_yaml(tmp_path, body)
-
-    result = runner.invoke(
-        app,
-        [
-            "configure-second-brain",
-            str(tmp_path),
-            "--add-folder",
-            "99_HM/harness-maker",
-        ],
-    )
-
-    assert result.exit_code == 0, result.output
-    payload = json.loads(result.output)
-    assert payload["added"] == "99_HM/harness-maker"
-    assert payload["folder_count"] == 1
-
-    # Re-running --check after the write reports folders_empty=False.
-    check = runner.invoke(app, ["configure-second-brain", str(tmp_path), "--check"])
-    assert check.exit_code == 0
-    assert json.loads(check.output)["folders_empty"] is False
-
-
-def test_configure_second_brain_errors_when_harness_yaml_missing(
-    tmp_path: Path,
-) -> None:
-    """Missing harness.yaml → exit 2 with JSON error (ADR-003 — actionable failure)."""
-    result = runner.invoke(app, ["configure-second-brain", str(tmp_path), "--check"])
-
-    assert result.exit_code == 2
-    payload = json.loads(result.stderr if hasattr(result, "stderr") else result.output)
-    assert "no harness.yaml" in payload.get("error", "")
-
-
-def test_configure_second_brain_requires_a_subcommand_flag(tmp_path: Path) -> None:
-    """Invoking with neither --check nor --add-folder fails with exit 2."""
-    body = "preset: Side\nsecond_brain:\n  enabled: false\n"
-    _write_provenance_harness_yaml(tmp_path, body)
-
-    result = runner.invoke(app, ["configure-second-brain", str(tmp_path)])
-
-    assert result.exit_code == 2
-    # message is on stderr, but typer's CliRunner mixes streams by default
-    combined = (result.output or "") + (result.stderr if hasattr(result, "stderr") else "")
-    assert "--check" in combined or "--add-folder" in combined
-
-
-def test_configure_second_brain_add_folder_is_idempotent(tmp_path: Path) -> None:
-    """REVIEW-2026-05-17 P2: --add-folder must dedupe, not append a duplicate."""
-    body = (
-        "preset: Side\n"
-        "second_brain:\n"
-        "  enabled: true\n"
-        "  vault_path: /tmp/vault\n"
-        "  project_id: harness-maker\n"
-        "  folders: []\n"
-    )
-    _write_provenance_harness_yaml(tmp_path, body)
-
-    args = ["configure-second-brain", str(tmp_path), "--add-folder", "99_HM/harness-maker"]
-    first = runner.invoke(app, args)
-    assert first.exit_code == 0
-    assert json.loads(first.output)["folder_count"] == 1
-
-    second = runner.invoke(app, args)
-    assert second.exit_code == 0
-    payload = json.loads(second.output)
-    assert payload.get("already_present") == "99_HM/harness-maker"
-    assert payload["folder_count"] == 1
-
-
-def test_configure_second_brain_add_folder_refreshes_content_hash(
-    tmp_path: Path,
-) -> None:
-    """REVIEW-2026-05-17 P1: content_hash must match the new body so the
-    reconciler does not silently mark harness.yaml as user-modified.
-    """
-    import hashlib
-
-    import yaml as _yaml
-
-    body = (
-        "preset: Side\n"
-        "second_brain:\n"
-        "  enabled: true\n"
-        "  vault_path: /tmp/vault\n"
-        "  project_id: harness-maker\n"
-        "  folders: []\n"
-    )
-    _write_provenance_harness_yaml(tmp_path, body)
-
-    result = runner.invoke(
-        app,
-        [
-            "configure-second-brain",
-            str(tmp_path),
-            "--add-folder",
-            "99_HM/harness-maker",
-        ],
-    )
-    assert result.exit_code == 0, result.output
-
-    text = (tmp_path / ".claude" / "harness.yaml").read_text(encoding="utf-8")
-    assert text.startswith("---\n")
-    end = text.find("\n---\n", 4)
-    raw_fm = _yaml.safe_load(text[4:end])
-    raw_body = text[end + len("\n---\n") :]
-    expected_hash = hashlib.sha256(raw_body.encode("utf-8")).hexdigest()
-    assert raw_fm["content_hash"] == expected_hash, (
-        f"content_hash in frontmatter ({raw_fm['content_hash']!r}) must equal "
-        f"sha256(body) ({expected_hash!r}); stale hash blocks reconciler re-render"
-    )
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Phase 4 (PLAN-onboarding-backup-friction, ADR-005):
 # .backup-*/ auto-gitignore wiring.
@@ -1040,7 +767,6 @@ def test_backup_dir_auto_added_to_user_gitignore(tmp_path: Path) -> None:
             return_value=MagicMock(deleted=[], kept=[]),
         ),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=_minimal_answers()),
         patch("harness_maker.cli.interview", return_value=_minimal_answers()),
     ):
@@ -1065,7 +791,6 @@ def test_backup_dir_auto_added_to_user_gitignore(tmp_path: Path) -> None:
             return_value=MagicMock(deleted=[], kept=[]),
         ),
         patch("harness_maker.cli._emit_post_make_readiness"),
-        patch("harness_maker.cli._emit_refdocs_index_build"),
         patch("harness_maker.cli.answers_from_harness_yaml", return_value=_minimal_answers()),
         patch("harness_maker.cli.interview", return_value=_minimal_answers()),
     ):

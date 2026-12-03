@@ -55,13 +55,9 @@ STAGE2_MODULES: frozenset[str] = frozenset()
 
 # ADR-006 Stage 3 — the PreToolUse BLOCKING gates, now WIRED (Phase 3 redo). Present in
 # BOTH dev_modes. (`autopilot_guard`'s former PreToolUse copies were retired per
-# PLAN-hook-inventory-efficiency-audit ADR-002 — no longer part of the shipped set.)
-STAGE3_MODULES = frozenset(
-    {
-        "harness_maker.gates.permission_gate",
-        "harness_maker.gates.worktree_gate",
-    }
-)
+# PLAN-hook-inventory-efficiency-audit ADR-002 — no longer part of the shipped set.
+# `permission_gate` was retired by SPEC-hm-diet.)
+STAGE3_MODULES = frozenset({"harness_maker.gates.worktree_gate"})
 
 # spec_gate is Stage 3 too, but spec-driven dev_mode ONLY (task-driven omits it — the
 # spec-gate has nothing to enforce without a SPEC). Tested dev_mode-aware, not in SHIPPED.
@@ -71,7 +67,6 @@ SHIPPED_MODULES = STAGE1_MODULES | STAGE2_MODULES | STAGE3_MODULES
 
 # The Stage-3 PreToolUse blocking gates must carry an explicit timeout, matching siblings.
 _BLOCKING_GATE_MODULES = (
-    "harness_maker.gates.permission_gate",
     "harness_maker.gates.worktree_gate",
     "harness_maker.gates.spec_gate",
 )
@@ -131,7 +126,7 @@ def test_settings_hooks_carry_shipped_modules(template: str) -> None:
 def test_settings_stage3_gates_wired_both_dev_modes(template: str, strictness: str) -> None:
     """Phase 3 redo: the Stage-3 PreToolUse blocking gates are wired, both dev_modes.
 
-    The parked attempt's ABSENCE assertion is inverted — permission_gate + worktree_gate
+    The parked attempt's ABSENCE assertion is inverted — worktree_gate
     must now be present on PreToolUse in BOTH task-driven and spec-driven.
     """
     settings = _render(template, strictness=strictness)
@@ -182,18 +177,6 @@ def test_settings_stage3_blocking_gates_carry_timeout(template: str, strictness:
                 assert h.get("timeout") == 10, (
                     f"{template} ({strictness}): {h['command']} missing timeout: 10"
                 )
-
-
-@pytest.mark.parametrize("template", SETTINGS_TEMPLATES)
-def test_settings_permission_gate_is_subordinate(template: str) -> None:
-    """ADR-007: the Claude template's permission_gate takes --subordinate-to-deny-dangerous
-    so it defers to settings.json's deny for the deny_dangerous opt-out."""
-    cmds = _commands(_render(template))
-    gate = [c for c in cmds if "gates.permission_gate" in c]
-    assert gate, f"{template}: permission_gate not wired"
-    assert all("--subordinate-to-deny-dangerous" in c for c in gate), (
-        f"{template}: permission_gate must pass --subordinate-to-deny-dangerous; got {gate}"
-    )
 
 
 @pytest.mark.parametrize("template", SETTINGS_TEMPLATES)
@@ -327,13 +310,12 @@ def test_merge_preserves_user_added_event() -> None:
 
 
 def test_merge_no_duplication_when_target_template_ships_the_same_command() -> None:
-    """`permission_gate` is wired to PreToolUse/Bash in BOTH the Claude and Codex
-    templates under the same nested schema and event name. Feeding an identical
-    on-disk entry to a template that ships it must dedup to exactly one, and to a
-    template that does not must preserve it (never delete — see
-    `test_merge_never_deletes_a_hook_in_our_namespace_that_we_do_not_ship`).
+    """Feeding an on-disk entry identical to a shipped one must dedup to exactly one, and to a
+    template that does not ship it must preserve it (never delete — see
+    `test_merge_never_deletes_a_hook_in_our_namespace_that_we_do_not_ship`). The module is a
+    live gate: a retired one (`permission_gate`, SPEC-hm-diet) is removed on purpose.
     """
-    cmd = "uv run --no-project --with /p python -m harness_maker.gates.permission_gate"
+    cmd = "uv run --no-project --with /p python -m harness_maker.gates.spec_gate"
     on_disk = {"hooks": {"PreToolUse": [_nested("Bash", cmd)]}}
 
     ships = _merge_hooks_json(on_disk, {"hooks": {"PreToolUse": [_nested("Bash", cmd)]}})

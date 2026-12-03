@@ -15,9 +15,8 @@ import signal
 import subprocess
 import sys
 import tempfile
-import tomllib
 import xml.etree.ElementTree as ET
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1377,183 +1376,17 @@ def contract_section(root: Path, slug: str, config: dict[str, Any], changed: lis
     )
 
 
-# ── security (IRR-004) ─────────────────────────────────────────────────────────
-
-
-def _finding_row(f: Any) -> dict[str, Any]:
-    return {"category": f.category, "file": f.file, "line": f.line, "evidence": f.evidence[:120]}
-
-
-def security_section(root: Path, changed: list[str]) -> Section:
-    from harness_maker.secscan import hook_injection, secrets
-
-    touched = set(changed)
-    findings = secrets.scan_files(root, _listed_files(root))
-    for rel in HOOK_FILES:
-        for f in hook_injection.scan(root / rel):
-            findings.append(f.model_copy(update={"file": rel}))
-    gating = [f for f in findings if f.file in touched]
-    out_of_scope = len(findings) - len(gating)
-    ok = not gating
-    return Section(
-        {
-            "ok": ok,
-            "findings": [_finding_row(f) for f in gating[:20]],
-            "out_of_scope": out_of_scope,
-        },
-        EXIT_OK if ok else EXIT_FAILED,
-    )
-
-
-# ── cve (ADR-008) ──────────────────────────────────────────────────────────────
-
-QueryFn = Callable[[list[dict[str, Any]]], list[Any]]
-
-
-def _cve_query(specs: list[dict[str, Any]]) -> list[Any]:
-    """OSV lookups that RAISE on failure: the crawler swallows errors, which would read clean."""
-    import httpx
-
-    from harness_maker.crawler import osv_dev
-
-    items: list[Any] = []
-    with httpx.Client(timeout=osv_dev.DEFAULT_TIMEOUT, follow_redirects=True) as client:
-        for spec in specs:
-            response = client.post(osv_dev.OSV_QUERY_URL, json=spec)
-            response.raise_for_status()
-            payload = response.json()
-            vulns = payload.get("vulns", []) if isinstance(payload, dict) else []
-            pkg = spec["package"]
-            for vuln in vulns or []:
-                item = osv_dev._to_item(vuln, pkg["name"], pkg["ecosystem"], spec["version"])
-                if item is not None:
-                    items.append(item)
-    return items
-
-
-def _lock_specs(text: str) -> list[dict[str, Any]]:
-    try:
-        data = tomllib.loads(text)
-    except tomllib.TOMLDecodeError:
-        return []
-    out: list[dict[str, Any]] = []
-    for pkg in data.get("package", []) if isinstance(data.get("package"), list) else []:
-        if isinstance(pkg, dict) and pkg.get("name") and pkg.get("version"):
-            out.append(
-                {
-                    "package": {"name": str(pkg["name"]), "ecosystem": "PyPI"},
-                    "version": str(pkg["version"]),
-                }
-            )
-    return out
-
-
-def _pyproject_names(text: str | None) -> set[str]:
-    if text is None:
-        return set()
-    try:
-        data = tomllib.loads(text)
-    except tomllib.TOMLDecodeError:
-        return set()
-    deps = _dig(data, "project", "dependencies")
-    names: set[str] = set()
-    for dep in deps if isinstance(deps, list) else []:
-        if isinstance(dep, str):
-            m = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", dep)
-            if m:
-                names.add(m.group(1).lower())
-    return names
-
-
-def dependency_specs(root: Path) -> tuple[list[dict[str, Any]], set[tuple[str, str]]]:
-    """Every dependency to look up, and the (name, version) pairs the change added/re-pinned."""
-    lock = root / "uv.lock"
-    if lock.is_file():
-        now = _lock_specs(lock.read_text(encoding="utf-8", errors="replace"))
-        head = head_text(root, "uv.lock")
-        before = {(s["package"]["name"], s["version"]) for s in _lock_specs(head or "")}
-        touched = {(s["package"]["name"], s["version"]) for s in now} - before
-        return now, touched
-    pyproject = root / "pyproject.toml"
-    if not pyproject.is_file():
-        return [], set()
-    names = _pyproject_names(pyproject.read_text(encoding="utf-8", errors="replace"))
-    before_names = _pyproject_names(head_text(root, "pyproject.toml"))
-    specs = [{"package": {"name": n, "ecosystem": "PyPI"}, "version": "*"} for n in sorted(names)]
-    return specs, {(n, "*") for n in names - before_names}
-
-
-def cve_section(root: Path, *, offline: bool, query: QueryFn | None = None) -> Section:
-    if offline:
-        return Section({"ok": True, "status": "skipped", "reason": "--offline: no lookup made"})
-    specs, touched = dependency_specs(root)
-    if not specs:
-        return Section({"ok": True, "status": "no dependencies"})
-    if not (root / "uv.lock").is_file():
-        # Unpinned names have no version to look up, so an empty answer would read clean.
-        return Section(
-            {
-                "ok": True,
-                "status": "unavailable",
-                "warning": "no uv.lock, so dependency versions are unknown and no CVE lookup "
-                "was made; this is not a clean result",
-                "added": sorted(n for n, _ in touched),
-            }
-        )
-    try:
-        items = (query or _cve_query)(specs)
-    except Exception as exc:  # noqa: BLE001 — any lookup failure is `unavailable`, never clean
-        return Section(
-            {
-                "ok": True,
-                "status": "unavailable",
-                "warning": f"CVE lookup failed ({type(exc).__name__}); this is not a clean result",
-            }
-        )
-    gating: list[str] = []
-    existing: list[str] = []
-    for item in items:
-        meta = getattr(item, "metadata", {}) or {}
-        key = (str(meta.get("package")), str(meta.get("version")))
-        label = f"{item.item_id}: {key[0]} {key[1]}"
-        (gating if key in touched else existing).append(label)
-    ok = not gating
-    return Section(
-        {"ok": ok, "status": "checked", "gating": gating, "existing": existing},
-        EXIT_OK if ok else EXIT_FAILED,
-    )
-
-
 # ── opt-ins ────────────────────────────────────────────────────────────────────
-
-
-def mutation_section(root: Path, spec: SpecView | None, approval_state: str = "") -> Section:
-    if spec is None:
-        return _no_spec(approval_state)
-    tier = str(getattr(spec.model, "verification_tier", 2))
-    argv = [
-        sys.executable,
-        "-m",
-        "harness_maker.spec_mutation",
-        "gate",
-        "--yaml",
-        str(spec.yaml_path),
-        "--tier",
-        tier,
-    ]
-    code, out = _run(argv, root, gate_env(root=root))
-    ok = code == 0
-    return Section({"ok": ok, "exit": code, "tail": _tail(out)}, EXIT_OK if ok else EXIT_FAILED)
 
 
 def harness_section(root: Path) -> Section:
     """Reported, never gating (ADR-009)."""
     try:
         from harness_maker.ai_readiness import run_structural
-        from harness_maker.cli import _read_preset
         from harness_maker.models import Preset
 
-        preset = _read_preset(root / ".claude" / "harness.yaml") or Preset.SIDE
+        raw_preset = _harness_config(root).get("preset")
+        preset = Preset(raw_preset) if raw_preset in {p.value for p in Preset} else Preset.SIDE
         structural = run_structural(root, preset=preset)
     except Exception as exc:  # noqa: BLE001 — reported, not a crash
         return Section({"ok": False, "gating": False, "reason": f"{type(exc).__name__}: {exc}"})
@@ -1900,8 +1733,6 @@ class Options:
     root: Path
     red: bool = False
     green_ok: set[str] = field(default_factory=set)
-    mutation: bool = False
-    offline: bool = False
     harness: bool = False
     full: bool = True
     #: Wrapup's call (SPEC-wrapup-gate AC-001): a non-doc change needs a REVIEW record.
@@ -1936,7 +1767,7 @@ def _verdict_key(
     config: dict[str, Any],
 ) -> dict[str, Any]:
     """What a reused gate result must match: every `Options` field but `_UNKEYED_OPTIONS` (a
-    narrower set let a `--mutation` run reuse a pass that never ran the mutation gate), the gate
+    narrower set let a run with one option reuse a pass made without it), the gate
     list and the harness config (it may be ignored by git). HEAD and the per-path tree are
     compared by `check_reuse.decide`, which may accept a declared-inert difference in either."""
     from harness_maker import __version__
@@ -2015,7 +1846,7 @@ def _reprint(
     return {**line, "exit": EXIT_FAILED, "sections": sections}
 
 
-def run(opts: Options, *, reuse: bool = False, cve_query: QueryFn | None = None) -> dict[str, Any]:
+def run(opts: Options, *, reuse: bool = False) -> dict[str, Any]:
     from harness_maker import check_reuse
 
     root = opts.root.resolve()
@@ -2057,7 +1888,7 @@ def run(opts: Options, *, reuse: bool = False, cve_query: QueryFn | None = None)
     if opts.red:
         sections["gates"] = skipped
         sections["ac"] = red_section(root, spec, runner, opts.green_ok, state)
-        for name in ("review", "contract", "security", "cve"):
+        for name in ("review", "contract"):
             sections[name] = skipped
     else:
         if reused_gates is not None:
@@ -2069,10 +1900,6 @@ def run(opts: Options, *, reuse: bool = False, cve_query: QueryFn | None = None)
             root, opts.slug, config, changed=changed, state=state, require=opts.require_review
         )
         sections["contract"] = contract_section(root, opts.slug, config, changed)
-        sections["security"] = security_section(root, changed)
-        sections["cve"] = cve_section(root, offline=opts.offline, query=cve_query)
-        if opts.mutation:
-            sections["mutation"] = mutation_section(root, spec, state)
         if opts.harness:
             sections["harness"] = harness_section(root)
     if spec is not None:
@@ -2137,8 +1964,9 @@ def _parser() -> argparse.ArgumentParser:
         metavar="AC-NNN",
         help="with --red: this AC's tests may already pass (echoed as waived)",
     )
-    p.add_argument("--mutation", action="store_true", help="opt-in mutation gate")
-    p.add_argument("--offline", action="store_true", help="skip the CVE lookup and say so")
+    # A no-op since SPEC-hm-diet removed the CVE lookup; kept so an older rendered wrapup that
+    # still passes it does not exit 2.
+    p.add_argument("--offline", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--harness", action="store_true", help="report the harness structure layer")
     p.add_argument(
         "--require-review",
@@ -2153,7 +1981,7 @@ def _parser() -> argparse.ArgumentParser:
         "--reuse",
         action="store_true",
         help="print the last passing verdict for this exact tree, HEAD, config and options instead "
-        "of rerunning the gates (marked reused: true); a reused line repeats its CVE lookup result",
+        "of rerunning the gates (marked reused: true)",
     )
     return p
 
@@ -2168,8 +1996,6 @@ def main(argv: list[str] | None = None) -> int:
             root=args.root,
             red=args.red,
             green_ok=set(args.green_ok),
-            mutation=args.mutation,
-            offline=args.offline,
             harness=args.harness,
             full=args.full,
             require_review=args.require_review,

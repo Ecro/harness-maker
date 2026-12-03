@@ -86,7 +86,7 @@ def test_footer_present_when_both_categories_active() -> None:
     assert len(deferred_lines) == 1
     assert "2 telemetry" in deferred_lines[0]
     assert "3 aspirational" in deferred_lines[0]
-    assert "/hm:health" in deferred_lines[0]
+    assert "hm check --slug <slug> --harness" in deferred_lines[0]  # /hm:health until hm-diet
 
 
 def test_footer_present_when_no_actions_remain() -> None:

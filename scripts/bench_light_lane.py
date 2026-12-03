@@ -33,7 +33,6 @@ import json
 import math
 import os
 import re
-import shlex
 import shutil
 import signal
 import stat
@@ -2547,23 +2546,6 @@ def _cell(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def record_argv(summary: dict[str, Any]) -> list[str] | None:
-    if summary["ratio"] is None:
-        return None
-    a, p = summary["arms"]["hm"], summary["arms"]["plain"]
-    evidence = (
-        f"bench {BENCH_ID}@{summary['bench_hash']} harness {summary['harness_sha']} "
-        f"model {summary['model']}: hm ${a['mean_cost']:.3f}/run vs plain "
-        f"${p['mean_cost']:.3f}/run over {len(summary['tasks'])} tasks x "
-        f"{summary['runs_per_cell']} runs (CLI-priced ratio {summary['cli_ratio']}, "
-        f"transcript-priced ratio {summary['transcript_ratio']}); "
-        f"hidden-test pass plain {p['passed']}/{p['runs']}, hm {a['passed']}/{a['runs']}; "
-        f"verdict {summary['verdict']}"
-    )
-    value = f"{summary['ratio']:.3f}"
-    return ["hm", "intent", "metric", "record", METRIC_ID, "--value", value, "--evidence", evidence]
-
-
 def _money(value: float | None) -> str:
     return "-" if value is None else f"{value:.3f}"
 
@@ -2614,9 +2596,6 @@ def render_report(summary: dict[str, Any]) -> str:
             "their cost and pass result are truncated)"
         )
     lines.append(f"verdict: {summary['verdict']} — {summary['why']}")
-    argv = record_argv(summary)
-    if argv is not None:
-        lines += ["record with:", "  uv run " + shlex.join(argv)]
     value = "n/a" if summary["ratio"] is None else f"{summary['ratio']:.3f}"
     lines.append(f"{METRIC_ID}={value}")
     return "\n".join(lines)
@@ -3944,7 +3923,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
         return 2
     if args.json:
         card = scorecard(rows)
-        print(json.dumps({**summary, "record_argv": record_argv(summary), "scorecard": card},
+        print(json.dumps({**summary, "scorecard": card},
                          indent=2))  # fmt: skip
     else:
         print(report_text(rows))

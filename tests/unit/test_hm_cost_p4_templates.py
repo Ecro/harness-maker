@@ -65,13 +65,7 @@ def test_ac_007_stale_texts(caplog: pytest.LogCaptureFixture, tmp_path: Path) ->
     assert "/hm:loop" not in advisory
     assert "autopilot" not in advisory
     arch = (REPO_ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
-    assert "research|spec|execute|wrapup" in arch
+    # research left the pipeline in SPEC-hm-diet, and the consensus-arbiter checks left with the
+    # second opinion.
+    assert "spec|execute|wrapup" in arch
     assert "loop.md" not in arch
-    so = {"models": ["codex"]}
-    for is_codex in (False, True):
-        execute = _render("stages/execute.md.j2", is_codex=is_codex, second_opinion=so)
-        assert "consensus-arbiter" in execute
-        assert "resolves conflicting severities" not in execute
-    arbiter = _render("agents/consensus-arbiter.md.j2", second_opinion=so)
-    assert "disagree on a finding's severity" not in arbiter
-    assert "severity resolution" not in arbiter

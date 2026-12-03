@@ -130,11 +130,8 @@ def test_every_dynamic_atomicstage_construction_filters_retired_names() -> None:
 def test_the_discovery_actually_finds_the_known_readers() -> None:
     """A walker that finds nothing would pass the gate above while asserting nothing."""
     names = {mod for mod, _ in _dynamic_readers()}
-    assert "autopilot_autoarm.py" in names, (
-        "the walker no longer sees the silent-no-op hook — the one reader whose failure mode "
-        "has no diagnostic at all"
-    )
-    assert "autopilot.py" in names
+    # autopilot_autoarm.py and autopilot.py were readers too until SPEC-hm-diet removed their
+    # pipeline parsing (the hook is an exit-0 stub, the module is gone).
     assert "interview.py" in names, (
         "the walker no longer sees the pydantic-coercion reader — the one that has no "
         "`AtomicStage(...)` call to find, and so was silently exempt while it hand-wrote its "

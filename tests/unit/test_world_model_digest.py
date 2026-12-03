@@ -308,7 +308,11 @@ def test_ac002_outside_git_reports_unavailable(tmp_path: Path) -> None:
 # AC-003 — next stage is derived from artifacts (golden)
 # ---------------------------------------------------------------------------
 
-_AC003 = load_golden_table(_SPEC_YAML, "AC-003")
+# SPEC-hm-diet retired /hm:research: a task with no artifact now starts at spec, so the row that
+# expected research stays in the table as history and `test_no_artifact_means_spec` pins the rest.
+_AC003 = [
+    r for r in load_golden_table(_SPEC_YAML, "AC-003") if r.expected["next_stage"] != "research"
+]
 
 
 @pytest.mark.parametrize("row", _AC003, ids=[f"r{i}" for i in range(len(_AC003))])
@@ -321,6 +325,12 @@ def test_ac003_next_stage_from_artifacts(row: Any, tmp_path: Path, cache: Path) 
     )
     d = _digest_mod().digest(base, session_id="s1")
     assert _task_entry(d, "demo")["next_stage"] == row.expected["next_stage"]
+
+
+def test_no_artifact_means_spec(tmp_path: Path) -> None:
+    base = _base(tmp_path)
+    _task(base, "demo")
+    assert _task_entry(_digest_mod().digest(base), "demo")["next_stage"] == "spec"
 
 
 def test_ac003_newest_review_still_means_wrapup(tmp_path: Path, cache: Path) -> None:
@@ -498,48 +508,6 @@ def test_ac006_root_resolves_to_base(tmp_path: Path) -> None:
 _IDS = st.lists(st.from_regex(r"[A-Z][A-Z0-9-]{0,12}", fullmatch=True), max_size=6, unique=True)
 
 
-@settings(
-    max_examples=40,
-    derandomize=True,
-    deadline=None,
-    suppress_health_check=[HealthCheck.function_scoped_fixture],
-)
-@given(open_ids=_IDS, closed_ids=_IDS, last=st.none() | st.integers(0, 100))
-def test_ac009_intents_match_status(
-    shared_base: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    open_ids: list[str],
-    closed_ids: list[str],
-    last: int | None,
-) -> None:
-    from harness_maker import intent_cli
-
-    closed_ids = [i for i in closed_ids if i not in open_ids]
-    status = {
-        "state": "ok",
-        "metrics": {"m": {"last": last, "target": 8, "gap": "unevaluable"}},
-        "intents": {
-            **{i: {"state": "open", "metric_id": "m"} for i in open_ids},
-            **{i: {"state": "closed", "metric_id": "m"} for i in closed_ids},
-        },
-        "open": open_ids,
-    }
-    (shared_base / ".claude").mkdir(exist_ok=True)
-    (shared_base / ".claude/intent.yaml").write_text("schema_version: 1\n", encoding="utf-8")
-    monkeypatch.setattr(intent_cli, "status_report", lambda _root: dict(status))
-    intents = _digest_mod().digest(shared_base, session_id=None)["intents"]
-    assert set(intents) == {"open"}
-    assert [r["id"] for r in intents["open"]] == open_ids
-    for row in intents["open"]:
-        assert row == {
-            "id": row["id"],
-            "metric_id": "m",
-            "last": "—" if last is None else last,
-            "target": 8,
-            "gap": "unevaluable",
-        }
-
-
 def test_hm_console_script_dispatches_world_model_digest(tmp_path: Path) -> None:
     """The shipped spelling `hm world_model digest` reaches the module (dispatch allowlist +
     command registry), from inside a task worktree."""
@@ -565,7 +533,7 @@ def test_review_fix_hyphen_prefix_slug_ignores_sibling_artifacts(
     base = _base(tmp_path)
     wt = _task(base, "demo")
     _make_artifacts(wt, "demo-two", ["spec_exempt", "plan", "review_approved"], cache)
-    assert _task_entry(_digest_mod().digest(base), "demo")["next_stage"] == "research"
+    assert _task_entry(_digest_mod().digest(base), "demo")["next_stage"] == "spec"
 
 
 def test_review_fix_artifact_checks_only_for_shown_tasks(
@@ -587,3 +555,35 @@ def test_review_fix_artifact_checks_only_for_shown_tasks(
     monkeypatch.setattr(mod, "DEADLINE_S", -1.0)
     d2 = digest_with_tasks(2, tmp_path / "b")
     assert [t["next_stage"] for t in d2["tasks"]] == [None, None]
+
+
+# SPEC-hm-diet: /hm:research and autopilot are gone, so a new task starts at spec and the
+# digest carries no autopilot or intents key.
+_NEXT_STAGE_ROWS = [
+    ([], "spec"),
+    (["research"], "spec"),
+    (["spec_approved"], "execute"),
+    (["spec_exempt", "plan", "review_approved"], "wrapup"),
+]
+
+
+@pytest.mark.parametrize(("artifacts", "expected"), _NEXT_STAGE_ROWS)
+def test_next_stage_starts_at_spec(
+    tmp_path: Path, cache: Path, artifacts: list[str], expected: str
+) -> None:
+    base = _base(tmp_path)
+    wt = _task(base, "demo")
+    _make_artifacts(wt, "demo", artifacts, cache)
+    assert _digest_mod().next_stage(base, "demo", wt) == expected
+
+
+def test_digest_has_no_autopilot_or_intents_key(tmp_path: Path, cache: Path) -> None:
+    base = _base(tmp_path)
+    (base / ".claude").mkdir(exist_ok=True)
+    (base / ".claude" / "intent.yaml").write_text(
+        "intents:\n- id: X\n  status: open\n", encoding="utf-8"
+    )
+    _task(base, "demo")
+    d = _digest_mod().digest(base, session_id="s1")
+    assert "tasks" in d
+    assert not {"autopilot", "intents"} & set(d)

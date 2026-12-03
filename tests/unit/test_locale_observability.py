@@ -21,7 +21,7 @@ END_MARKER = "<!-- @hm:banner:end -->"
 
 # 0.64.0: four stages, and none carries the banners or the directive inline any more; the
 # always-loaded CLAUDE.md / AGENTS.md carry the directive (tested below).
-_ATOMIC_STAGES = ("research", "spec", "execute", "wrapup")
+_ATOMIC_STAGES = ("spec", "execute", "wrapup")  # research retired in SPEC-hm-diet
 
 
 def _config(locale: str = "ko") -> dict[str, object]:
@@ -44,8 +44,8 @@ def _config(locale: str = "ko") -> dict[str, object]:
 
 def _wrapper_ctx(locale: str = "ko", **over: object) -> dict[str, object]:
     ctx: dict[str, object] = {
-        "stage": "research",
-        "stage_body": "# Stage: research\n\nbody\n",
+        "stage": "spec",
+        "stage_body": "# Stage: spec\n\nbody\n",
         "config": _config(locale),
         "preset": "Side",
         "is_codex": False,
@@ -121,7 +121,7 @@ def _signal_by_id(dim: DimensionScore, sig_id: str) -> Signal:
 def test_health_passes_when_directive_and_banners_present(tmp_path: Path) -> None:
     from harness_maker.readiness import _dim_workflow_clarity
 
-    _write_cmd(tmp_path, "research", "# /hm:research\n")
+    _write_cmd(tmp_path, "spec", "# /hm:spec\n")
     (tmp_path / "CLAUDE.md").write_text(f"# CLAUDE.md\n\n{OL_MARKER}\n", encoding="utf-8")
     dim = _dim_workflow_clarity(tmp_path)
     assert _signal_by_id(dim, "output_language_present").passed

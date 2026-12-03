@@ -31,11 +31,6 @@ REPO = Path(__file__).parents[2]
 SELF_TEST = Path(__file__).resolve()
 REMOVED_MODULES = ("episodic", "semantic", "profile", "retrieval")
 REMOVED_NAMES = frozenset({"EpisodicStore", "SemanticStore", "ProfileStore", "MemoryRetriever"})
-BOUNDARY_RULE = (
-    "A claim that bears on an intent's metric or decision is an intent question "
-    "(`hm intent question`, open → confirmed or wrong); any other domain fact is a "
-    "`[wiki:fact]`. Record each claim in one place only and link to it from the other."
-)
 SKILL_PATHS = {
     Target.CLAUDE_CODE: ".claude/skills/{}/SKILL.md",
     Target.CODEX: ".agents/skills/{}/SKILL.md",
@@ -164,58 +159,12 @@ def _procedure(skill: str) -> str:
 
 
 @pytest.mark.parametrize("target", list(SKILL_PATHS), ids=["claude", "codex"])
-def test_boundary_rule_in_both_skills(target: Target) -> None:
-    project_knowledge_md = _skill(target, "project-knowledge")
-    intent_layer_md = _skill(target, "intent-layer")
-    # AC-004 predicate, one conjunct per assert so a failure names the missing piece.
-    assert BOUNDARY_RULE in project_knowledge_md
-    assert BOUNDARY_RULE in intent_layer_md
-    assert "intent-layer" in project_knowledge_md
-    assert "project-knowledge" in intent_layer_md
-
-
-@pytest.mark.parametrize("target", list(SKILL_PATHS), ids=["claude", "codex"])
-def test_project_knowledge_routes_intent_claims(target: Target) -> None:
+def test_project_knowledge_keeps_every_fact_in_the_wiki(target: Target) -> None:
     project_knowledge_md = _skill(target, "project-knowledge")
     pk_description = _description(project_knowledge_md)
     pk_procedure = _procedure(project_knowledge_md)
-    # AC-005 predicate, one conjunct per assert.
-    assert "intent-layer" in pk_description
-    assert "intent-layer" in pk_procedure
-    # SPEC-intent-lean removed `--locator`; the citation rides in the evidence text instead.
-    assert "--locator" not in project_knowledge_md
-    assert "cites the fact as `.claude/memory/wiki.md:<A-B>`" in project_knowledge_md
-    assert "name that question's id in the body" in pk_procedure
-    # The hand-off must precede the wiki write, or the unconditional upsert still runs first.
-    assert pk_procedure.index("intent-layer") < pk_procedure.index("upsert-wiki")
-
-
-# ── REVIEW sdlc-three-loops-gap: wrapup 5.7 inline values stay inert ─────────
-
-_INTENT_WRITE_CALLS = ("hm intent question add", "hm intent question observe", "hm intent close")
-
-
-@cache
-def _wrapup(target: Target) -> str:
-    blueprint = synthesize(
-        ProjectProfile(), InterviewAnswers(preset=Preset.PRODUCTION, targets=[target])
-    )
-    with tempfile.TemporaryDirectory() as td:
-        root = Path(td)
-        render(blueprint, root / ".claude", freeze_time=DEFAULT_FREEZE_TIME)
-        if target is Target.CODEX:
-            return (root / ".agents/skills/hm-wrapup/SKILL.md").read_text(encoding="utf-8")
-        return (root / ".claude/commands/hm/wrapup.md").read_text(encoding="utf-8")
-
-
-@pytest.mark.parametrize("target", list(SKILL_PATHS), ids=["claude", "codex"])
-def test_wrapup_intent_writes_pass_file_paths_not_inline_text(target: Target) -> None:
-    # SPEC-intent-file-inputs: text reaches these calls through `-file` paths, so no quoted
-    # inline value is left on the line.
-    lines = [ln for ln in _wrapup(target).splitlines() if any(c in ln for c in _INTENT_WRITE_CALLS)]
-    assert lines, "no intent write call rendered in wrapup"
-    for flag in ("--claim", "--text", "--note"):
-        assert not [ln for ln in lines if f"{flag} '" in ln or f'{flag} "' in ln], flag
-    assert any("--claim-file" in ln for ln in lines)
-    assert any("--text-file" in ln for ln in lines)
-    assert any("--note-file" in ln for ln in lines)
+    # SPEC-hm-diet retired intent-layer: every domain fact is a wiki fact, with no hand-off.
+    assert "intent-layer" not in pk_description
+    assert "intent-layer" not in pk_procedure
+    assert "hm intent " not in project_knowledge_md
+    assert "upsert-wiki" in pk_procedure

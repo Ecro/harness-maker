@@ -31,27 +31,12 @@ LENSES = (
     "performance-reviewer",
     "ux-reviewer",
 )
-KEPT_SKILLS = (
-    "agent-quality-rubric",
-    "ai-readiness-rubric",
-    "context-linter",
-    "intent-layer",
-    "maker",
-    "project-knowledge",
-)
+# SPEC-hm-diet retired the rubric skills, context-linter, intent-layer, /hm:research, /hm:health,
+# /hm:metrics and /hm:help.
+KEPT_SKILLS = ("maker", "project-knowledge")
 BASE_AGENTS = ("code-reviewer", "judgment-reviewer", "spec-validator")
-COMMANDS = (
-    "execute",
-    "health",
-    "help",
-    "make",
-    "metrics",
-    "research",
-    "spec",
-    "uninstall",
-    "wrapup",
-)
-STAGES = ("research", "spec", "execute", "wrapup")
+COMMANDS = ("execute", "make", "spec", "uninstall", "wrapup")
+STAGES = ("spec", "execute", "wrapup")
 REMOVED_COMMAND = re.compile(r"(?:/hm:|\$hm-)(?:review|verify|configure|loop)\b")
 # The reference render (db19f023) predates `--no-project` (SPEC-pipeline-env-fixes IRR-001).
 _INSTALL_REF = re.compile(r"uv run (?:--no-project )?--with (\S+) hm ")
@@ -96,7 +81,6 @@ ARMS: dict[str, Arm] = {
         "Side",
         "claude-code,codex",
         True,
-        ("--second-opinion-models", "codex"),
         edits={"delegation.stages": ["wrapup"]},
     ),
 }
@@ -187,17 +171,13 @@ def _expected_agents(arm: Arm) -> set[str]:
     names = set(BASE_AGENTS)
     if arm.edits.get("reviewers.fanout"):
         names |= {n for n in arm.edits["reviewers.installed"] if n in LENSES}
-    if "--second-opinion-models" in arm.extra:
-        names |= {"code-verifier", "consensus-arbiter"}
     if arm.edits.get("delegation.stages"):
         names.add("stage-delegate")
     return names
 
 
 def _expected_skills(arm: Arm) -> set[str]:
-    return set(KEPT_SKILLS) | (
-        {"second-opinion-gate"} if "--second-opinion-models" in arm.extra else set()
-    )
+    return set(KEPT_SKILLS)
 
 
 # ── file set ────────────────────────────────────────────────────────────────
@@ -210,15 +190,16 @@ def test_ac004_file_set_per_target(trees: dict[str, Path], name: str) -> None:
     assert _names(claude / "commands" / "hm", ".md") == set(COMMANDS)
     assert _names(claude / "agents", ".md") == _expected_agents(arm)
     assert _dirs(claude / "skills") == _expected_skills(arm)
-    for rel in ("settings.json", "harness.yaml", "intent.yaml", "observability/dashboard.md"):
+    for rel in ("settings.json", "harness.yaml", "observability/dashboard.md"):
         assert (claude / rel).is_file(), rel
     assert any((claude / "memory").iterdir())
-    assert any((claude / "rubrics").iterdir())
+    for retired in ("intent.yaml", "rubrics"):
+        assert not (claude / retired).exists(), retired
     assert (root / "CLAUDE.md").is_file()
     for absent in (claude / "stages", claude / "hm", root / ".cursor"):
         assert not absent.exists(), absent
     if "codex" in arm.targets:
-        stage_skills = {f"hm-{s}" for s in (*STAGES, "help")}
+        stage_skills = {f"hm-{s}" for s in STAGES}
         assert _dirs(root / ".agents" / "skills") == stage_skills | _expected_skills(arm)
         agents = _expected_agents(arm)
         assert _names(root / ".codex" / "agents", ".toml") == agents
@@ -269,13 +250,9 @@ _OPT_IN = 1500
 
 
 def _stage_budget(arm: Arm, stage: str) -> int:
-    if stage == "research":
-        return 8000
     base, wt, deep = _STAGE_BUDGET[stage]
     extra = 0
     if arm.edits.get("reviewers.fanout") and stage == "execute":
-        extra += _OPT_IN
-    if "--second-opinion-models" in arm.extra and stage == "execute":
         extra += _OPT_IN
     if arm.edits.get("delegation.stages") and stage == "wrapup":
         extra += _OPT_IN
@@ -297,31 +274,19 @@ def test_ac004_char_budgets(trees: dict[str, Path], ref_trees: dict[str, Path], 
         check(f".claude/commands/hm/{stage}.md", budget)
         if "codex" in arm.targets:
             check(f".agents/skills/hm-{stage}/SKILL.md", int(budget * 1.03))
-    check(".claude/commands/hm/metrics.md", 3000)
     check(".claude/agents/code-reviewer.md", 3000)
-    # "<= the db19f023 size" rows compare like with like: same preset and worktree, no opt-in
-    # (a second-opinion block in health.md is outside the base, as it is for the stages).
-    if "--second-opinion-models" not in arm.extra:
-        ref = ref_trees[f"{arm.preset}-{arm.worktree}"]
-        for rel in (
-            *(f".claude/commands/hm/{c}.md" for c in ("make", "help", "health", "uninstall")),
-            ".claude/agents/spec-validator.md",
-            ".claude/agents/judgment-reviewer.md",
-            *(
-                f".claude/agents/{n}.md"
-                for n in LENSES
-                if (root / f".claude/agents/{n}.md").is_file()
-            ),
-        ):
-            # The one growth these rows allow: `--no-project ` at each harness-maker call the
-            # reference already made, so an added call still counts against the budget.
-            calls = (ref / rel).read_text(encoding="utf-8").count("uv run --with")
-            check(rel, _size(ref, rel) + calls * len("--no-project "))
-        if "codex" in arm.targets:
-            check(
-                ".agents/skills/hm-help/SKILL.md",
-                int(_size(ref, ".agents/skills/hm-help/SKILL.md") * 1.03),
-            )
+    # "<= the db19f023 size" rows compare like with like: same preset and worktree.
+    ref = ref_trees[f"{arm.preset}-{arm.worktree}"]
+    for rel in (
+        *(f".claude/commands/hm/{c}.md" for c in ("make", "uninstall")),
+        ".claude/agents/spec-validator.md",
+        ".claude/agents/judgment-reviewer.md",
+        *(f".claude/agents/{n}.md" for n in LENSES if (root / f".claude/agents/{n}.md").is_file()),
+    ):
+        # The one growth these rows allow: `--no-project ` at each harness-maker call the
+        # reference already made, so an added call still counts against the budget.
+        calls = (ref / rel).read_text(encoding="utf-8").count("uv run --with")
+        check(rel, _size(ref, rel) + calls * len("--no-project "))
     assert not over, over
 
 
@@ -371,19 +336,15 @@ def test_ac004_hook_commands_per_file(trees: dict[str, Path], name: str) -> None
     block = _strict_block(root)
     assert block == (name in ("prod", "side-block", "prod-codex")), "strictness arm mislabelled"
     edit = "Write|Edit|MultiEdit"
+    # SPEC-hm-diet retired `permission_gate` and the PreCompact span-end.
     claude = {
-        ("PreToolUse", "Bash", "gates.permission_gate --subordinate-to-deny-dangerous"),
         ("PreToolUse", edit, "gates.worktree_gate"),
-        ("PreCompact", "auto", "worktree span-end"),
-        ("PreCompact", "manual", "worktree span-end"),
         ("Stop", "", "worktree span-end"),
         ("SessionStart", "", "hooks.sessionid_envfile"),
     } | ({("PreToolUse", edit, "gates.spec_gate")} if block else set())
     assert _hook_rows(root / ".claude" / "settings.json") == claude
     if (root / ".codex").is_dir():
         codex = {
-            ("PermissionRequest", "", "gates.permission_gate"),
-            ("PreToolUse", "Bash", "gates.permission_gate"),
             ("SessionStart", "", "hooks.sessionstart_drift"),
             ("SessionStart", "", "hooks.sessionid_envfile"),
         } | ({("PreToolUse", "apply_patch", "gates.spec_gate")} if block else set())
@@ -590,8 +551,6 @@ _ROWS: list[tuple[tuple[str, ...], str, Callable[[str], bool], str]] = [
         "squash-land (worktree on)",
     ),
     (("opt-ins",), "wrapup", lambda t: "stage-delegate" in t, "delegation block"),
-    (("opt-ins",), "execute", lambda t: "hm second_opinion_invoke" in t, "second-opinion block"),
-    (tuple(ARMS), "research", lambda t: "optional" in t, "research is optional"),
     # The install path is the checkout's, not template text; a worktree named for a task can
     # contain the word.
     (tuple(ARMS), "*", lambda t: "autopilot" not in _INSTALL_REF.sub("", t), "no auto-advance"),
@@ -614,21 +573,6 @@ def test_ac004_stage_content_substrings(
         if not predicate(_text(trees[a], s))
     ]
     assert not failed, failed
-
-
-def test_ac004_second_brain_promote_only_when_enabled(tmp_path: Path) -> None:
-    vault = tmp_path / "vault"
-    (vault / ".obsidian").mkdir(parents=True)
-    on = Arm(
-        "Side",
-        "claude-code",
-        False,
-        ("--second-brain-vault-path", str(vault), "--second-brain-project-id", "demo"),
-    )
-    root = _make(tmp_path, "sb", on, HEAD_SRC)
-    assert "second_brain promote" in _text(root, "wrapup")
-    assert "second_brain search" in _text(root, "execute")
-    assert "second_brain search" in _text(root, "research")
 
 
 # ── no removed command ──────────────────────────────────────────────────────

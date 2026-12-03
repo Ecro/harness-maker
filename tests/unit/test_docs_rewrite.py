@@ -1,4 +1,4 @@
-"""SPEC-docs-rewrite: living docs describe the four live stages and no deleted module."""
+"""SPEC-docs-rewrite: living docs describe the live stages and no deleted module."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[2]
 _HOW = ("docs/HOW-IT-WORKS.md", "docs/HOW-IT-WORKS.ko.md")
-_STAGES = ("/hm:research", "/hm:spec", "/hm:execute", "/hm:wrapup")
+_STAGES = ("/hm:spec", "/hm:execute", "/hm:wrapup")  # research retired in SPEC-hm-diet
 #: Headings the 0.64.0 guide still gave whole sections to, as if live.
 _RETIRED_HEADINGS = re.compile(
     r"^#{2,4} (?!.*retired|.*은퇴).*\b(hm:loop|hm:review|hm:verify|hm:configure|6 atomic|autopilot"

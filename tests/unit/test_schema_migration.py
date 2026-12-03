@@ -166,7 +166,6 @@ def test_stage_template_no_3layer_remnants(tmp_path: Path) -> None:
         "deep_gate.streak_target",
     )
     targets = {
-        "commands/hm/research.md": out / "commands" / "hm" / "research.md",
         "commands/hm/spec.md": out / "commands" / "hm" / "spec.md",
     }
     for label, path in targets.items():

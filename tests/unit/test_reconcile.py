@@ -73,7 +73,7 @@ def test_reconcile_hash_mismatch_no_markers_returns_keep(tmp_path: Path) -> None
     target.write_text(fm + body, encoding="utf-8")
     # Use a real marker-less template so reconcile can read it; the hash
     # mismatch is what we exercise here, not template-unreadable.
-    bp = Blueprint(files=[FileEntry(path=Path("a.md"), template="stages/research.md.j2")])
+    bp = Blueprint(files=[FileEntry(path=Path("a.md"), template="stages/execute.md.j2")])
     conflicts = reconcile(tmp_path, bp)
     assert conflicts[0].decision == ReconcileDecision.KEEP
     assert conflicts[0].reason == "hash-mismatch-user-modified"
@@ -200,8 +200,8 @@ def test_reconcile_phantom_non_affected_template_not_healed(tmp_path: Path) -> N
     A pre-floor ours file from any OTHER template (e.g. a stage command, agent,
     CLAUDE.md) is a genuine-edit candidate and must stay KEEP — never clobbered.
     """
-    _phantom_file(tmp_path, "a.md", version="0.26.1", source_template="stages/research.md.j2")
-    bp = Blueprint(files=[FileEntry(path=Path("a.md"), template="stages/research.md.j2")])
+    _phantom_file(tmp_path, "a.md", version="0.26.1", source_template="stages/execute.md.j2")
+    bp = Blueprint(files=[FileEntry(path=Path("a.md"), template="stages/execute.md.j2")])
     conflicts = reconcile(tmp_path, bp)
     assert conflicts[0].decision == ReconcileDecision.KEEP
     assert conflicts[0].reason == "hash-mismatch-user-modified"

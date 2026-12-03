@@ -8,17 +8,11 @@ the boundary to exist at all.
 
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-from harness_maker import (
-    codex_ledger,
-    freeze,
-)
+from harness_maker import freeze
 
 # ── freeze: a slug becomes both a ref and a filesystem path ──────────────────
 
@@ -56,87 +50,3 @@ def test_the_freeze_cli_diagnoses_a_bad_slug_instead_of_raising(
     """Every caller is a rendered step that reads this command's stdout as JSON."""
     assert freeze.main(["read-base", "--slug", "../x"]) == 2
     assert "slug must match" in capsys.readouterr().err
-
-
-# ── codex_ledger: the one-time migration is claimed, not merely checked ──────
-
-
-def _legacy(base_dir: Path, n: int) -> None:
-    base_dir.mkdir(parents=True, exist_ok=True)
-    rows = [
-        {
-            "ts": "2026-08-16T00:00:00Z",
-            "stage": "review",
-            "slug": "s",
-            "codex_status": "invoked",
-            "disposition": "unresolved",
-            "finding_ref": "n/a",
-        }
-        for _ in range(n)
-    ]
-    (base_dir / codex_ledger._LEGACY_LEDGER_FILENAME).write_text(
-        "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
-    )
-
-
-def test_the_legacy_migration_is_claimed_before_it_is_performed(tmp_path: Path) -> None:
-    """Two concurrent sessions must not both copy the legacy history forward.
-
-    `/hm:review` and `/hm:plan` in separate sessions over one repo is the NORMAL case for
-    this harness, and the file is append-only: a doubled migration permanently doubles every
-    rate computed from it, with no way to tell after the fact.
-    """
-    obs = tmp_path / ".claude" / "observability"
-    _legacy(obs, 3)
-
-    codex_ledger._migrate_legacy_ledger(obs)
-    first = (obs / codex_ledger.LEDGER_FILENAME).read_text(encoding="utf-8")
-    assert len(first.strip().splitlines()) == 3
-
-    # The second caller sees the claim and does nothing — the property the bare
-    # `exists()` check also had. The race is asserted below.
-    codex_ledger._migrate_legacy_ledger(obs)
-    assert (obs / codex_ledger.LEDGER_FILENAME).read_text(encoding="utf-8") == first
-
-
-def test_the_migration_claim_wins_the_race_not_the_existence_check(tmp_path: Path) -> None:
-    """The interleaving the old code lost, run for real in two processes.
-
-    Both processes reach the check before either writes. With `exists()` alone both proceed
-    and the file ends with 6 rows; with the O_EXCL claim exactly one proceeds and it has 3.
-    """
-    obs = tmp_path / ".claude" / "observability"
-    _legacy(obs, 3)
-
-    script = (
-        "import sys, time\n"
-        "from pathlib import Path\n"
-        "from harness_maker import codex_ledger\n"
-        "barrier = Path(sys.argv[2])\n"
-        "barrier.write_text('x')\n"
-        "while len(list(barrier.parent.glob('barrier-*'))) < 2:\n"
-        "    time.sleep(0.01)\n"
-        "codex_ledger._migrate_legacy_ledger(Path(sys.argv[1]))\n"
-    )
-    procs = [
-        subprocess.Popen(  # noqa: S603 — fixed argv, shell=False
-            [sys.executable, "-c", script, str(obs), str(tmp_path / f"barrier-{i}")],
-            cwd=str(Path(__file__).parents[2]),
-        )
-        for i in range(2)
-    ]
-    for p in procs:
-        p.wait(timeout=60)
-
-    rows = (obs / codex_ledger.LEDGER_FILENAME).read_text(encoding="utf-8").strip().splitlines()
-    assert len(rows) == 3, f"the migration ran twice: {len(rows)} rows"
-
-
-def test_an_all_malformed_legacy_file_is_not_re_parsed_forever(tmp_path: Path) -> None:
-    """The claim stays even when there is nothing to copy — otherwise every emit re-reads it."""
-    obs = tmp_path / ".claude" / "observability"
-    obs.mkdir(parents=True)
-    (obs / codex_ledger._LEGACY_LEDGER_FILENAME).write_text("{not json\n", encoding="utf-8")
-    codex_ledger._migrate_legacy_ledger(obs)
-    assert (obs / codex_ledger.LEDGER_FILENAME).exists()
-    assert (obs / codex_ledger.LEDGER_FILENAME).read_text(encoding="utf-8") == ""

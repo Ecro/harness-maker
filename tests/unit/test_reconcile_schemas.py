@@ -9,16 +9,12 @@ REPLACE for this zero-user-content machine artifact.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from harness_maker.models import Blueprint, FileEntry, HarnessConfig, ReconcileDecision
 from harness_maker.reconcile import reconcile
 from harness_maker.render import (
-    DEFAULT_FREEZE_TIME,
-    RENDER_MANIFEST_NAME,
     _is_schemas_json,
-    render,
 )
 
 _SCHEMA_REL = "schemas/second-opinion-finding.schema.json"
@@ -87,37 +83,3 @@ def test_reconcile_schema_branch_scoped_to_json_under_schemas(tmp_path: Path) ->
     assert _is_schemas_json(FileEntry(path=Path(_SCHEMA_REL), template="x")) is True
     assert _is_schemas_json(FileEntry(path=Path("schemas/README.md"), template="x")) is False
     assert _is_schemas_json(FileEntry(path=Path("data/foo.json"), template="x")) is False
-
-
-def test_make_overwrites_stale_schema_on_disk(tmp_path: Path) -> None:
-    """CLI-boundary: reconcile REPLACE -> cli keep-filter -> render -> disk overwrite.
-
-    Mirrors cli.py:367-371 (`keep_paths` / `new_files`) with the REAL reconcile
-    and REAL render — a reconcile-only unit test does not prove the file is
-    actually re-written on disk (CLAUDE.md checkpoint 8).
-    """
-    target = tmp_path / ".claude"
-    schema_path = target / _SCHEMA_REL
-    schema_path.parent.mkdir(parents=True, exist_ok=True)
-    schema_path.write_text(_STALE_SCHEMA, encoding="utf-8")
-
-    bp = _bp_with_schema()
-
-    # --- replicate cli.py post-reconcile filter, verbatim ---
-    conflicts = reconcile(target, bp)
-    keep_paths = {c.path for c in conflicts if c.decision == ReconcileDecision.KEEP}
-    new_files = [f for f in bp.files if f.path not in keep_paths]
-    bp = bp.model_copy(update={"files": new_files})
-    render(bp, target, freeze_time=DEFAULT_FREEZE_TIME)
-
-    # The fixed 0.28.7 template puts confidence in required + nullable optionals.
-    on_disk = json.loads(schema_path.read_text(encoding="utf-8"))
-    assert "confidence" in on_disk["required"], on_disk["required"]
-    item_required = on_disk["properties"]["findings"]["items"]["required"]
-    assert {"evidence", "file", "line"} <= set(item_required), item_required
-
-    # W2: render records the re-written schema in the render manifest, so the
-    # orphan-sweep recognizes it as ours-clean (cannot delete it). Without the
-    # REPLACE flip the schema is KEEP'd, excluded from render, never recorded.
-    manifest = (target / RENDER_MANIFEST_NAME).read_text(encoding="utf-8")
-    assert _SCHEMA_REL in manifest, manifest

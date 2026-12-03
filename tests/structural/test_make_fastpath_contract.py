@@ -5,11 +5,10 @@ read its text — and this repo has shipped four silent-skip bugs in exactly tha
 (CLAUDE.md, "외부 소비자 정합성 확인"). ADR-006 of PLAN-onboarding-interview-ux is the
 response: assert the BRANCH STRUCTURE, not the presence of substrings.
 
-Two defects are pinned:
+Two defects were pinned. The first — a conditional second-opinion offer on the "Looks right"
+branch (codex `88bc5ee332adccd6`) — left with the second opinion in SPEC-hm-diet, and the
+fast path is question-free again. The second stays:
 
-* The conditional second-opinion offer is unreachable unless §4.4's "Looks right" branch is
-  split. Before this work that line read `Jump to Section 4.6 (Preview) with smart defaults.`
-  — a question added anywhere after it is dead prose (codex `88bc5ee332adccd6`).
 * The disclosure table must be complete over the axes the fast path sets WITHOUT asking. A
   set derived from the dispatch argv drops `worktree.enabled` and `autonomy.persistent`,
   because the dispatch block passes neither — and `worktree.enabled` decides whether every
@@ -33,20 +32,12 @@ _MAKE = _ROOT / "commands" / "make.md"
 # Completeness is enforced separately, by `test_every_harness_config_axis_is_classified`.
 _DISCLOSED_AXES: frozenset[str] = frozenset(
     {
-        "second_opinion",
         "autonomy",
         "instrumentation",
         "worktree",
         "targets",
-        "ref_folders",
-        "sibling_repos",
-        "second_brain",
         "wrapup_docs",
         "permissions",
-        # Seeded from manifest detection at make time, never asked. It decides which file
-        # types the review oracle will run checks on at all, so a user who never learns it
-        # exists cannot tell an honestly-empty oracle from a broken one.
-        "toolchains",
         # SPEC-loop-opt-in AC-006: `false` on a fresh install, never asked. Set without a
         # question, so a fast-path user needs the disclosure row to learn `/hm:loop` exists
         # and how to turn it on.
@@ -91,6 +82,13 @@ _INTERNAL_AXES: frozenset[str] = frozenset(
         "security",
         "spec",
         "work_docs",
+        # SPEC-hm-diet: kept in the schema, read by nothing, so no longer disclosed. `toolchains`
+        # fed only the second-opinion oracle and is still seeded at make time.
+        "ref_folders",
+        "second_brain",
+        "second_opinion",
+        "sibling_repos",
+        "toolchains",
     }
 )
 
@@ -112,58 +110,20 @@ def test_the_make_command_is_present() -> None:
     assert len(_MAKE.read_text(encoding="utf-8")) > 5_000
 
 
-def test_detect_tools_is_invoked_beside_the_profile_scan(make_md: str) -> None:
-    """§4.1 must gather tool signals, or nothing downstream can branch on them."""
-    scan = _section(make_md, "#### 4.1 Run profile scan", "#### 4.3")
-    assert "detect-tools" in scan, scan[-800:]
-    assert "--json" in scan
-
-
-def test_the_fast_path_has_two_explicit_branches(make_md: str) -> None:
-    """The whole point of codex finding 88bc5ee3.
-
-    "Looks right" must NOT be a single unconditional jump — one branch asks when a model CLI
-    was detected, the other goes straight to dispatch.
-    """
+def test_the_fast_path_asks_nothing_and_goes_to_the_preview(make_md: str) -> None:
+    """ "Looks right" is one unconditional jump since SPEC-hm-diet removed its only question."""
     branch = _section(make_md, '**"Looks right"**', '**"Adjust a few things"**')
-    lowered = branch.lower()
-    assert "detect" in lowered, branch
-    # Both outcomes named, and the negative one reaches the preview with no question.
-    assert re.search(r"no(?:thing)?\s+detect|not\s+detected|neither", lowered), branch
+    assert "AskUserQuestion" not in branch, branch
     assert "4.6" in branch, branch
-
-
-def test_the_fast_path_asks_at_most_one_conditional_question(make_md: str) -> None:
-    """ADR-002 caps the fast path at one question, and it belongs to second opinion."""
-    branch = _section(make_md, '**"Looks right"**', '**"Adjust a few things"**')
-    asks = re.findall(r"AskUserQuestion", branch)
-    assert len(asks) <= 1, f"{len(asks)} questions in the fast path: {branch}"
-    if asks:
-        assert "second opinion" in branch.lower() or "second-opinion" in branch.lower()
-
-
-def test_the_conditional_answer_reaches_the_dispatch_flag(make_md: str) -> None:
-    """A question whose answer goes nowhere is worse than no question."""
-    branch = _section(make_md, '**"Looks right"**', '**"Adjust a few things"**')
-    assert "--second-opinion-models" in branch or "SECOND_OPINION_MODELS" in branch, branch
-
-
-def test_the_fast_path_never_promises_a_question_free_install(make_md: str) -> None:
-    """The option label said "install with these settings" (antigravity `e8398d0f`)."""
     options = _section(make_md, "> - **Looks right**", "> - **Full setup**")
-    assert re.search(r"detect|second opinion|one question", options, re.I), options
+    assert "Asks nothing further" in options, options
 
 
-def test_adjust_a_few_things_offers_second_opinion_and_autopilot(make_md: str) -> None:
-    """The detection-NEGATIVE user's only in-`make` path.
-
-    Before this work the multi-select listed neither, so a user who installed a CLI a week
-    later had nowhere to go inside `make` at all.
-    """
+def test_adjust_a_few_things_offers_autonomy(make_md: str) -> None:
+    """The only in-`make` path to change the autonomy level after the fast path."""
     branch = _section(make_md, '**"Adjust a few things"**', '**"Full setup"**')
-    lowered = branch.lower()
-    assert "second_opinion" in lowered or "second opinion" in lowered, branch
-    assert "autonomy" in lowered or "autopilot" in lowered, branch
+    assert "autonomy" in branch.lower(), branch
+    assert "second opinion" not in branch.lower(), branch
 
 
 def test_the_disclosure_table_covers_every_allowlisted_axis(make_md: str) -> None:

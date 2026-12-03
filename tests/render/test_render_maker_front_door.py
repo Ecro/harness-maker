@@ -29,8 +29,8 @@ from harness_maker.world_model import HANDLE_MAX, NAME_MAX
 _REPO = Path(__file__).resolve().parents[2]
 _SPEC_YAML = _REPO / "specs/SPEC-maker-front-door-improvements.machine.yaml"
 
-_STAGES = ("research", "spec", "execute", "wrapup")  # four since 0.64.0
-_KNOWLEDGE_SKILLS = ("intent-layer", "project-knowledge")
+_STAGES = ("spec", "execute", "wrapup")  # three since SPEC-hm-diet retired /hm:research
+_KNOWLEDGE_SKILLS = ("project-knowledge",)  # SPEC-hm-diet retired intent-layer
 # 4 500 + 39: `--no-project ` at Maker's three harness-maker invocations
 # (SPEC-pipeline-env-fixes IRR-001, BASELINE-DELTA-pipeline-env-fixes.md).
 _MAKER_CAP = 4689  # SPEC-ask-less: +150, rule R
@@ -41,12 +41,11 @@ _TRIGGER_PHRASES = ("invoke when", "use when", "use this when")
 #: SPEC-intent-lean reworded the consent hand-off: the skill now says when it asks.
 _CONSENT = "follow it, including when it asks."
 _BRIEFING_FIRST = (
-    "Answer read-only goal and status questions from the briefing; "
+    "Answer read-only status questions from the briefing; "
     "read a procedure only to change something."
 )
 _DECISION_RULE = (
-    "write it into that task's most downstream artifact (PLAN, else SPEC, else RESEARCH) "
-    "before replying"
+    "write it into that task's most downstream artifact (PLAN, else SPEC) before replying"
 )
 _RESUME_LATEST = "name its latest_artifact and time before entering"
 _MAKER_ASIDE = ("at most 6 lines", "`## Queued asks`", "never start", "↩")
@@ -60,15 +59,11 @@ _POINTER_OPENER_BY_LOCALE: dict[str, str] = {
 _MAKER_OPENER = "Mid-stage asides start `{name} —`"
 _EXCLUSION_BY_LOCALE: dict[str, str] = {"en": "not build/fix", "ko": "만들기·고치기 제외"}
 # SPEC-maker-resume-route AC-002: an unnamed "finish the interrupted work" ask reaches Resume.
-_DESCRIPTION_ROUTE = (
-    "or the World model rule routes a goal, metric, fact, status or resume request here"
-)
+_DESCRIPTION_ROUTE = "or the World model rule routes a fact, status or resume request here"
 _NARROW = "hm autopilot narrow --until"
-_UNCLEAR = "unclear → research"
-# codex a1231bf6: an ask that ends at research must also ENTER research, never spec.
-_RESEARCH_ENTRY = "when the end is research"
+# SPEC-hm-diet retired /hm:research: an unclear ask now starts at spec.
+_UNCLEAR = "unclear → spec"
 _END_STAGE_CUES = {
-    "research": ("research", "리서치", "조사"),
     "spec": ("spec", "스펙"),
     "full": ("build", "만들어", "고쳐"),
 }
@@ -202,7 +197,8 @@ def test_ac001_skills_not_model_invocable(
 # AC-002 — Codex implicit invocation off via agents/openai.yaml; removed with codex
 # ---------------------------------------------------------------------------
 
-_AC002 = load_golden_table(_SPEC_YAML, "AC-002")
+# SPEC-hm-diet retired intent-layer: its rows stay in the table as history.
+_AC002 = [r for r in load_golden_table(_SPEC_YAML, "AC-002") if r.input["skill"] != "intent-layer"]
 _OPENAI_YAML_TEXT = "policy:\n  allow_implicit_invocation: false\n"
 
 
@@ -243,6 +239,17 @@ def test_ac002_codex_implicit_invocation_off(row: Any, tmp_path: Path) -> None:
     assert "disable-model-invocation" not in codex_fm
 
 
+def test_ac002_policy_swept_with_codex(tmp_path: Path) -> None:
+    """The golden sweep row named intent-layer, which SPEC-hm-diet retired; the sweep it pinned
+    still holds for the remaining typed-only skill."""
+    rel = ".agents/skills/project-knowledge/agents/openai.yaml"
+    proj = _bootstrap(tmp_path, "--targets", "claude-code,codex")
+    assert (proj / rel).is_file()
+    res = _cli(proj, "--update", "--targets", "claude-code")
+    assert res.exit_code == 0, res.output
+    assert not (proj / rel).exists()
+
+
 # ---------------------------------------------------------------------------
 # AC-003 — /hm: stage descriptions are entrance-gated, never hard-flagged
 # ---------------------------------------------------------------------------
@@ -276,7 +283,7 @@ def test_ac003_stage_descriptions_gated(
 
 
 # ---------------------------------------------------------------------------
-# AC-004 — project-knowledge pointer and /hm:help rows route to Maker
+# AC-004 — the project-knowledge pointer routes to Maker (SPEC-hm-diet retired /hm:help)
 # ---------------------------------------------------------------------------
 
 _PK_POINTERS = [
@@ -303,20 +310,6 @@ def test_ac004_pointers_route_to_maker(
     assert f"{skills_dir}/project-knowledge/SKILL.md" in section, section
     assert "follow the `project-knowledge` skill" not in section
     assert "skill 을 따른다" not in section
-
-
-@pytest.mark.parametrize("skill", _KNOWLEDGE_SKILLS)
-@pytest.mark.parametrize("runtime", ["claude-code", "codex"])
-@pytest.mark.parametrize("config", ["en", "ko"])
-def test_ac004_help_rows_typed_only(
-    config: str, runtime: str, skill: str, repo: Callable[[str], Path]
-) -> None:
-    _, handle, _, _ = _CONFIGS[config]
-    rel = ".agents/skills/hm-help/SKILL.md" if runtime == "codex" else ".claude/commands/hm/help.md"
-    rows = [ln for ln in _read(repo(config), rel).splitlines() if ln.startswith(f"| {skill} |")]
-    assert len(rows) == 1, rows
-    assert "typed only" in rows[0], rows[0]
-    assert _invocation(runtime, handle) in rows[0], rows[0]
 
 
 # ---------------------------------------------------------------------------
@@ -360,7 +353,11 @@ def test_ac005_maker_reads_procedures(
 # AC-007 — Maker maps the operator's ask to an end stage (DRI golden table)
 # ---------------------------------------------------------------------------
 
-_AC007 = load_golden_table(_SPEC_YAML, "AC-007")
+# SPEC-hm-diet retired /hm:research, so the rows that end there stay in the table as history;
+# `test_unclear_ask_starts_at_spec` pins where an unclear ask goes now.
+_AC007 = [
+    r for r in load_golden_table(_SPEC_YAML, "AC-007") if r.expected["end_stage"] != "research"
+]
 
 
 def _tables(text: str) -> list[list[str]]:
@@ -383,7 +380,7 @@ def _end_stage_table(text: str) -> list[str]:
         rows = [r for r in block if not re.fullmatch(r"\|[\s:|-]*\|?", r.strip())]
         if all(any(any(c in r for c in cues) for r in rows) for cues in _END_STAGE_CUES.values()):
             return rows
-    raise AssertionError("no end-stage table with research/spec/full cue rows")
+    raise AssertionError("no end-stage table with spec/full cue rows")
 
 
 @pytest.mark.parametrize("runtime", ["claude-code", "codex"])
@@ -395,13 +392,7 @@ def test_ac007_ask_to_end_stage(row: Any, runtime: str, repo: Callable[[str], Pa
     expected = str(row.expected["end_stage"])
     all_cues = [c for cues in _END_STAGE_CUES.values() for c in cues]
     case_cues = [c for c in all_cues if c in case]
-    if expected == "research":
-        stage = "$hm-research" if runtime == "codex" else "/hm:research"
-        assert f"Enter `{stage}` {_RESEARCH_ENTRY}" in " ".join(text.split()), stage
-    if not case_cues:
-        assert _UNCLEAR in text
-        assert expected == "research"
-        return
+    assert case_cues, case
     matched = [r for r in table if any(c in r for c in case_cues)]
     assert len(matched) == 1, (case_cues, matched)
     # REVIEW f084ce96 / codex ed3f3031: the cue match alone never read the mapped stage — the
@@ -418,6 +409,13 @@ def test_ac007_ask_to_end_stage(row: Any, runtime: str, repo: Callable[[str], Pa
     for other, cues in _END_STAGE_CUES.items():
         if other != expected:
             assert not any(c in matched[0] for c in cues if c not in own), (other, matched[0])
+
+
+@pytest.mark.parametrize("runtime", ["claude-code", "codex"])
+def test_unclear_ask_starts_at_spec(runtime: str, repo: Callable[[str], Path]) -> None:
+    text = _maker(repo, "en", runtime)
+    assert _UNCLEAR in text
+    assert "research" not in _section(text, "## Start")
 
 
 # ---------------------------------------------------------------------------
@@ -550,8 +548,6 @@ _MAX_IDS = ["claude-en-max", "claude-ko-max", "codex-max"]
 
 # ADR-006/008 routing content. Each group accepts its en or ko wording; one member must appear.
 _ROUTING_GROUPS: dict[str, tuple[str, ...]] = {
-    "goal": ("goal", "목표"),
-    "metric": ("metric", "지표"),
     "fact": ("fact", "사실"),
     "status": ("status", "상태", "현황"),
     # SPEC-maker-resume-route AC-001: a fresh session's resume ask must reach Maker's Resume.

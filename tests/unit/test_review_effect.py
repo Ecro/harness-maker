@@ -359,13 +359,10 @@ def test_ac_009_score_rejects_malformed_manifest(project: Path, tmp_path: Path) 
 
 def test_ledger_name_is_outside_every_review_telemetry_glob() -> None:
     """`review-effect.jsonl` matched `review-*.jsonl`, so review_telemetry and
-    verifier_discrimination read its rows as telemetry and failed validation (found on base
-    after the first land)."""
+    verifier_discrimination (retired in SPEC-hm-diet) read its rows as telemetry and failed
+    validation (found on base after the first land)."""
     import fnmatch
 
-    from harness_maker import verifier_discrimination
-
     name = re_mod.LEDGER_REL.name
-    assert not fnmatch.fnmatch(name, verifier_discrimination.DEFAULT_REVIEW_GLOB)
     assert not fnmatch.fnmatch(name, "review-*.jsonl")
     assert not name.startswith("review-")

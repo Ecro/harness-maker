@@ -1,38 +1,22 @@
 {
   "aggregate_chars": {
-    "claude": 50891,
-    "codex": 32161
+    "claude": 31259,
+    "codex": 23038
   },
   "counting_rule": "ADR-011: round_trips = count of ^! lines (claude variant) or 'Bash(' call sites (codex variant), plus that variant's DISPATCH call-site form \u2014 'Task(subagent_type=' on claude, 'spawn_agent(agent_type=\"' on codex; fenced examples included, backticked prose excluded. A consistent proxy, not a semantic count.",
   "generated_by": "tests/structural/_surface_baseline.py",
-  "payload_digest": "a07d411783e4a63b94027c3ab980fcda6595bd07366bcf34b0e2c99d4281a189",
-  "render_sha": "a1a08d195995341dd3a716cc582c2ea4a49b7abd",
+  "payload_digest": "3fd41d9efadc07a08e94c50b04c1e76b6490a54c84eafb63b4e99a564fc3ae17",
+  "render_sha": "e223e3101f3c8a9d671d032e3e0762783d1dcda7",
   "schema_version": 1,
   "surface": {
     "claude": {
       "execute": {
-        "chars": 9570,
-        "round_trips": 2
-      },
-      "health": {
-        "chars": 7514,
-        "round_trips": 5
-      },
-      "help": {
-        "chars": 1864,
-        "round_trips": 0
+        "chars": 8493,
+        "round_trips": 1
       },
       "make": {
         "chars": 6671,
         "round_trips": 1
-      },
-      "metrics": {
-        "chars": 2981,
-        "round_trips": 0
-      },
-      "research": {
-        "chars": 5042,
-        "round_trips": 0
       },
       "spec": {
         "chars": 8832,
@@ -43,29 +27,21 @@
         "round_trips": 3
       },
       "wrapup": {
-        "chars": 6687,
+        "chars": 5533,
         "round_trips": 2
       }
     },
     "codex": {
       "hm-execute": {
-        "chars": 9573,
-        "round_trips": 2
-      },
-      "hm-help": {
-        "chars": 1797,
-        "round_trips": 0
-      },
-      "hm-research": {
-        "chars": 5099,
-        "round_trips": 0
+        "chars": 8503,
+        "round_trips": 1
       },
       "hm-spec": {
         "chars": 8923,
         "round_trips": 1
       },
       "hm-wrapup": {
-        "chars": 6769,
+        "chars": 5612,
         "round_trips": 2
       }
     }

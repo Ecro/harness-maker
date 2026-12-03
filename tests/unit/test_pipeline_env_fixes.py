@@ -13,12 +13,12 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import ModuleType
 from typing import Any
 
 import pytest
 
-from harness_maker import check, intent, loop_marker, synthesize, worktree
+from harness_maker import check, loop_marker, synthesize, worktree
 from harness_maker.gates import worktree_gate
 from harness_maker.interview import _build_answers
 from harness_maker.models import HarnessConfig, Preset, ProjectProfile, Target
@@ -333,15 +333,8 @@ def test_ac_006_preflight_and_refresh_from_inside_the_worktree(tmp_path: Path) -
 # --- AC-007 -----------------------------------------------------------------------------------
 
 
-def _fill(token: str, file: Path) -> str:
-    if token == "<f>":
-        return str(file)
-    m = re.fullmatch(r"<([^>]+)>", token)
-    return m.group(1).split("|")[0] if m else token
-
-
 @pytest.mark.parametrize("is_codex", [False, True])
-def test_ac_007_wrapup_exit_2_and_observe_example(tmp_path: Path, is_codex: bool) -> None:
+def test_ac_007_wrapup_exit_2_and_observe_example(is_codex: bool) -> None:
     execute = _stage("stages/execute.md.j2", is_codex=is_codex)
     wrapup = _stage("stages/wrapup.md.j2", is_codex=is_codex)
     clause = re.search(r"^- 2: (.+?)\.?$", execute, re.M)
@@ -349,17 +342,7 @@ def test_ac_007_wrapup_exit_2_and_observe_example(tmp_path: Path, is_codex: bool
     gate = wrapup.split("## Step 1 ", 1)[1].split("\n## ", 1)[0]
     assert f"2: {clause.group(1)}" in gate
 
-    file = tmp_path / "f.txt"
-    file.write_text("x", encoding="utf-8")
-    stages = [execute, wrapup, _stage("stages/spec.md.j2", is_codex=is_codex)]
-    examples = [e for s in stages for e in re.findall(r"`(hm intent question observe [^`]+)`", s)]
-    assert examples
-    for example in examples:
-        tokens = [_fill(t, file) for t in shlex.split(re.sub(r"\[[^\]]*\]", "", example))]
-        try:
-            intent._parser().parse_args(tokens[2:])
-        except SystemExit as exc:
-            pytest.fail(f"{example!r} does not parse (exit {exc.code})")
+    # The `hm intent question observe` example left with the intent layer (SPEC-hm-diet).
 
 
 # --- AC-008 -----------------------------------------------------------------------------------
@@ -528,23 +511,6 @@ def test_ac_010_gate_subprocess_path(tmp_path: Path, monkeypatch: pytest.MonkeyP
     bare = tmp_path / "bare"
     bare.mkdir()
     assert check.gate_env(root=bare)["PATH"] == os.environ["PATH"]
-
-
-def test_ac_010_mutation_gate_gets_the_project_path(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = tmp_path / "proj"
-    _fake_venv(root, pytest_ok=True)
-    seen: list[str] = []
-
-    def record(argv: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:
-        seen.append(env["PATH"].split(os.pathsep)[0])
-        return 0, ""
-
-    monkeypatch.setattr(check, "_run", record)
-    spec = SimpleNamespace(model=SimpleNamespace(verification_tier=2), yaml_path=root / "s.yaml")
-    check.mutation_section(root, spec)  # type: ignore[arg-type]
-    assert seen == [str(root / ".venv" / "bin")]
 
 
 def test_ac_004_failed_sync_is_the_reason_on_the_ac_path(

@@ -4,8 +4,10 @@ Question order:
 
     1. locale (free-text, default ``en``; ``en``/``ko`` ship with built-in i18n).
     2. preset (Side / Production) — recommended based on profile.
-    3. worktree isolation, ref_folders, sibling_repos, Second Brain,
-       cross-model second opinion, autopilot.
+    3. worktree isolation.
+
+SPEC-hm-diet retired the ref_folders, sibling_repos, Second Brain, second opinion, autonomy
+and instrumentation questions; their harness.yaml keys still load but nothing reads them.
 
 SPEC gate strictness is NOT asked (SPEC-dev-mode-removal ADR-007): the preset derives it
 (Production→block, Side→warn), and `/hm:configure` / `make --strictness` override it.
@@ -32,20 +34,17 @@ import yaml
 from pydantic import ValidationError
 
 from harness_maker import i18n, review_churn, world_model
-from harness_maker.io_utils import denormalize_home_to_tilde, load_harness_yaml
+from harness_maker.io_utils import load_harness_yaml
 from harness_maker.models import (
     _MODEL_ID_PATTERN,
-    ASK_LEVEL,
     COMPREHENSION_DEPTHS,
     DEFAULT_COMPREHENSION_DEPTH,
     DELEGATABLE_STAGES,
     LEGACY_LEVEL_ALIASES,
     OPERATIONAL_LEVELS,
     REMOVED_CURSOR_TARGET,
-    SECOND_OPINION_MODELS,
     AgentModelSpec,
     AutonomyConfig,
-    AutonomyLevel,
     CheckConfig,
     CodexAgentSpec,
     Confidence,
@@ -62,8 +61,6 @@ from harness_maker.models import (
     Recommendation,
     RefFolder,
     SecondBrainConfig,
-    SecondBrainFolder,
-    SecondOpinionAntigravityConfig,
     SecondOpinionConfig,
     Target,
     ToolchainConfig,
@@ -87,10 +84,6 @@ _DEFAULT_LOCALE = "en"
 # `reviewers.fanout: true` and naming the lenses wanted in `installed` (D-9).
 _ALL_REVIEWERS: list[str] = ["code-reviewer"]
 _ALL_SKILLS: list[str] = [
-    "ai-readiness-rubric",
-    "agent-quality-rubric",
-    "context-linter",
-    "intent-layer",
     "project-knowledge",
 ]
 
@@ -145,24 +138,12 @@ def interview(
     # only the questions go. They now take their preset defaults.
     consensus = _consensus_for(preset)
     caching = "agent-aware"
-    ref_folders = _ask_ref_folders()
-    sibling_repos = _ask_sibling_repos()
-    second_brain = _ask_second_brain()
-    second_opinion = _ask_second_opinion()
-    autonomy = _ask_autonomy()
-    instrumentation = _ask_instrumentation()
     return _build_answers(
         locale=locale,
         targets=targets,
         preset=preset,
         consensus=consensus,
         caching=caching,
-        ref_folders=ref_folders,
-        sibling_repos=sibling_repos,
-        second_brain=second_brain,
-        second_opinion=second_opinion,
-        autonomy=autonomy,
-        instrumentation=instrumentation,
         worktree_enabled=worktree_enabled,
         world_model=world,
     )
@@ -312,327 +293,6 @@ def _ask_preset(recommended: Preset) -> Preset:
 
 def _consensus_for(preset: Preset) -> str:
     return "single" if preset == Preset.SIDE else "cross-check"
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Reference document folders (multi)
-# ──────────────────────────────────────────────────────────────────────────────
-
-
-def _ask_ref_folders() -> list[RefFolder]:
-    """Multi-line input — each line is a folder path with optional ';glob'.
-
-    Empty input ends the loop (skip). Non-existent paths only warn — the path
-    may resolve on a different machine where the harness ships, so we still
-    register. DOCX files inside the folder are unsupported by the search
-    skill (announced upfront, enforced at index time).
-    """
-    print("\nReference document folders (skill-driven search will index these).")
-    print("  Format: '<path>' or '<path> ; <glob>'.  One per line.")
-    print("  Default glob: **/*.{md,txt,pdf}.  DOCX is unsupported (convert first).")
-    print("  Blank line to skip / finish.")
-    out: list[RefFolder] = []
-    while True:
-        idx = len(out) + 1
-        line = _input_or_empty(f"  ref_folder #{idx}: ").strip()
-        if not line:
-            return out
-        path_part, _, glob_part = line.partition(";")
-        path_part = denormalize_home_to_tilde(path_part.strip())
-        glob = glob_part.strip() or "**/*.{md,txt,pdf}"
-        if not path_part:
-            print("  empty path; skip.")
-            continue
-        if not Path(path_part).expanduser().exists():
-            print(f"  warn: path {path_part!r} not found on this machine (registering anyway).")
-        out.append(RefFolder(path=path_part, glob=glob))
-
-
-def _ask_sibling_repos() -> list[str]:
-    """Collect sibling repo relative paths — one per line, blank to finish.
-
-    Absolute paths are rejected (cross-machine portability — ADR-001).
-    Missing/non-git paths only warn (portability: the path may resolve
-    on a different machine where the harness ships).
-    """
-    print("\nSibling repos (other repos that form one logical project with this one).")
-    print("  Enter relative paths (e.g. ../repo-b).  One per line.  Blank to skip/finish.")
-    out: list[str] = []
-    while True:
-        idx = len(out) + 1
-        line = _input_or_empty(f"  sibling_repo #{idx}: ").strip()
-        if not line:
-            return out
-        if Path(line).is_absolute():
-            print("  error: absolute paths are not allowed — use a relative path like ../repo-b")
-            continue
-        if not Path(line).exists():
-            print(f"  warn: path {line!r} not found on this machine (registering anyway).")
-        out.append(line)
-
-
-def _ask_second_brain() -> SecondBrainConfig:
-    """Ask whether to connect an Obsidian vault as Second Brain.
-
-    Blank vault_path skips (disabled). When vault_path + project_id are both
-    set, the user is also prompted for the writable-folder path so the
-    rendered harness.yaml is immediately functional (ADR-003 enforcement
-    at interview entry). Default suggestion: ``99_HM/{project_id}/`` (ADR-004).
-    """
-    print("\nObsidian Second Brain (connect a Markdown vault for stage-aware memory).")
-    print("  Vault path: absolute or ~-relative path to the Obsidian vault root.")
-    print("  Leave blank to skip.")
-    vault_raw = _input_or_empty("  vault_path: ").strip()
-    if not vault_raw:
-        return SecondBrainConfig()
-    vault_path = Path(vault_raw).expanduser()
-    if not vault_path.exists():
-        print(f"  warn: vault path {vault_raw!r} not found on this machine (registering anyway).")
-    project_id_raw = _input_or_empty(
-        "  project_id (kebab-case, e.g. my-app — blank to omit): "
-    ).strip()
-    folders: list[SecondBrainFolder] = []
-    if project_id_raw:
-        default_folder = f"99_HM/{project_id_raw}"
-        print(
-            "  Note folder (vault-relative path where harness writes durable "
-            "notes — must contain project_id)."
-        )
-        folder_raw = _input_or_empty(f"  folder [{default_folder}]: ").strip()
-        folder_path = folder_raw or default_folder
-        folders = [
-            SecondBrainFolder(
-                path=folder_path,
-                read=True,
-                write=True,
-            )
-        ]
-    return SecondBrainConfig(
-        enabled=True,
-        vault_path=denormalize_home_to_tilde(vault_raw),
-        project_id=project_id_raw,
-        folders=folders,
-    )
-
-
-def _ask_second_opinion() -> SecondOpinionConfig:
-    """Ask which cross-model second-opinion CLIs to enable (PLAN-second-opinion-multi-model).
-
-    Default off (empty ``models``). ``codex`` and ``antigravity`` are independently
-    selectable (both at once is allowed). Each enabled model's reviewer agents get a
-    ``Bash(<cli>:*)`` permission + a rendered second-opinion section. Prerequisites:
-    ``codex login`` for codex, an authenticated ``agy`` for antigravity. When antigravity
-    is selected, the model pin is resolved from a live ``agy models`` list (interview-time
-    only, ADR-007) with a hardcoded fallback when ``agy`` is absent. Advanced tuning
-    happens via direct ``harness.yaml.second_opinion.*`` edits.
-    """
-    from harness_maker.tool_detect import _BINARIES, INSTALLED_MEANS, detect_tools
-
-    print("\nCross-model second opinion (Codex / Antigravity / Claude).")
-    print("  Enabled models vote in /hm:execute's review step (one call per model per")
-    print("  review). A missing/unauthenticated CLI degrades gracefully")
-    print("  (warn + skip). Prereqs: `codex login` (codex), authenticated `agy` (antigravity).")
-    print("  Claude requires an authenticated `claude` CLI supporting --safe-mode.")
-    found = detect_tools()
-    print("  Detected on this machine:")
-    for name in SECOND_OPINION_MODELS:
-        state = "installed" if found.get(name, {}).get("installed") else "not installed"
-        print(f"    {name:<12} ({_BINARIES[name]}) — {state}")
-    print(f"  ('installed' = {INSTALLED_MEANS}.)")
-    print("    1) codex    2) antigravity    3) both    4) none    5) claude")
-    models = _read_second_opinion_models()
-    if not models:
-        return SecondOpinionConfig()
-    kwargs: dict[str, object] = {"models": models}
-    if "antigravity" in models:
-        chosen = _ask_antigravity_model()
-        # Graceful-degrade (review security P2): a free-text or agy-supplied model name with
-        # shell-significant chars fails _validate_model — fall back to the default rather than
-        # crashing the whole interview with a ValidationError.
-        try:
-            kwargs["antigravity"] = SecondOpinionAntigravityConfig(model=chosen)
-        except ValidationError:
-            logger.warning(
-                "antigravity model %r rejected (shell-significant characters) — "
-                "using the default model instead.",
-                chosen,
-            )
-            kwargs["antigravity"] = SecondOpinionAntigravityConfig()
-    return SecondOpinionConfig.model_validate(kwargs)
-
-
-_MAX_SECOND_OPINION_ATTEMPTS = 3
-
-_NUMBERED_SECOND_OPINION: dict[str, list[str]] = {
-    "1": ["codex"],
-    "2": ["antigravity"],
-    "3": ["codex", "antigravity"],
-    "4": [],
-    "5": ["claude"],
-}
-
-
-def _read_second_opinion_models() -> list[str]:
-    """Numbered choice, with the legacy comma list still accepted.
-
-    Re-asks on an unrecognised entry instead of dropping it behind a `logger.warning` the
-    user never sees — a swallowed typo is indistinguishable from declining. Bounded, so an
-    unattended stdin terminates at the safe default rather than spinning.
-    """
-    prompt = "  Enable which models? [1-5, or a comma list like 'codex,antigravity'] (none): "
-    for attempt in range(1, _MAX_SECOND_OPINION_ATTEMPTS + 1):
-        raw = _input_or_empty(prompt).strip().lower()
-        if not raw or raw == "none":
-            return []
-        if raw in _NUMBERED_SECOND_OPINION:
-            return list(_NUMBERED_SECOND_OPINION[raw])
-        selected = [m.strip() for m in raw.split(",") if m.strip()]
-        unknown = [m for m in selected if m not in SECOND_OPINION_MODELS]
-        if selected and not unknown:
-            return selected
-        if attempt < _MAX_SECOND_OPINION_ATTEMPTS:
-            print(f"  not recognised: {', '.join(unknown) or raw!r} — pick 1-5 or a model name.")
-    print("  no valid selection after 3 tries — leaving the second opinion off.")
-    return []
-
-
-def _ask_antigravity_model() -> str:
-    """Resolve the antigravity model pin at INTERVIEW time only (ADR-007).
-
-    Offers a live ``agy models`` list when the binary is present; falls back to the
-    hardcoded default when ``agy`` is absent, times out, or errors. Render never re-shells
-    (the persisted free-text value is read directly) — keeping this shell-out out of the
-    render path preserves snapshot determinism.
-    """
-    default = SecondOpinionAntigravityConfig().model
-    options = _fetch_agy_models()
-    if not options:
-        print(f"  (agy not available — using default model '{default}')")
-        return default
-    print("  Available antigravity models:")
-    for i, name in enumerate(options, 1):
-        print(f"    {i}. {name}")
-    prompt = f"  Pick a model [1-{len(options)} or blank for '{default}']: "
-    choice = _input_or_empty(prompt).strip()
-    if not choice:
-        return default
-    with contextlib.suppress(ValueError):
-        idx = int(choice)
-        if 1 <= idx <= len(options):
-            return options[idx - 1]
-    # Free-text fallback — user typed a model name directly.
-    return choice
-
-
-def _fetch_agy_models() -> list[str]:
-    """Live ``agy models`` list (interview-time only). Empty list on any failure (ADR-007)."""
-    import shutil
-    import subprocess
-
-    if shutil.which("agy") is None:
-        return []
-    try:
-        result = subprocess.run(  # noqa: S603 — fixed argv, no shell, bounded timeout
-            ["agy", "models"],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-        )
-    except (subprocess.TimeoutExpired, OSError):
-        return []
-    if result.returncode != 0:
-        return []
-    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Autopilot / autonomy (PLAN-autopilot-config-surface — the only un-asked field surfaced)
-# ──────────────────────────────────────────────────────────────────────────────
-
-
-def _ask_cap(label: str) -> int | None:
-    """A runaway cap: ``unlimited`` (default) → None, or a positive int.
-
-    ADR-002: ``None`` = unlimited; a non-positive / non-numeric entry is not a valid bound,
-    so it falls back to unlimited (never 0 — ``gt=0`` would reject it anyway).
-    """
-    raw = _input_or_empty(f"    {label} [unlimited or a number] (unlimited): ").strip().lower()
-    if raw in {"", "unlimited", "none", "off"}:
-        return None
-    try:
-        value = int(raw)
-    except ValueError:
-        return None
-    return value if value > 0 else None
-
-
-def _ask_instrumentation() -> InstrumentationConfig:
-    """Ask whether to keep harness-maker's own development telemetry (ADR-011).
-
-    The option text names the cost of "no" — leaving the cross-project denominator —
-    because that trade has to be visible at the point of choice, not only in a PLAN. It
-    is not a hypothetical: harness-maker's own six rows said "delete the plan-validator
-    second pass" (0/3) while the four-project pool said keep it (2/9).
-    """
-    print("\nharness-maker development telemetry (stage_agent_ledger).")
-    print("  Records one local row per spec-validator / test-reviewer dispatch and keeps")
-    print("  each review round's finding payload, so harness-maker can tell whether its")
-    print("  own gates earn their latency. 100% local — nothing is transmitted.")
-    print("  Declining removes this project from that cross-project measurement, and the")
-    print("  pooled population has already reversed a verdict a single project got wrong.")
-    print("  A third-party install has no use for it and defaults to OFF; the maintainer's")
-    print("  own projects are the ones that answer yes.")
-    answer = _input_or_empty("  Turn it on? [y/N]: ").strip().lower()
-    return InstrumentationConfig(stage_agent_ledger=answer in {"y", "yes"})
-
-
-def _ask_autonomy() -> AutonomyConfig:
-    """Ask whether to enable autopilot auto-advance + its level / persistence / caps.
-
-    PLAN-autopilot-config-surface ADR-001/002/003. An explicit decline is pinned ``gated``;
-    otherwise the offered default is ``ask`` (user decision, 2026-08-09), which defers the
-    level to the session that has to live with it. ``unlimited`` is the offered cap default
-    (the real safety boundary is the mandatory plan/review/wrapup gates, not the caps);
-    ``autopilot_persistent`` re-arms the marker each session.
-    """
-    print("\nAutopilot (pipeline auto-advance).")
-    print("  When enabled, /hm: stages auto-advance past two-way-door boundaries but ALWAYS")
-    print("  stop at a CHANGES_REQUESTED review and at the wrapup land — no level clears those.")
-    answer = _input_or_empty("  Enable autopilot auto-advance? [Y/n]: ").strip().lower()
-    if answer in {"n", "no"}:
-        # ADR-013: pinned, NOT a bare `AutonomyConfig()`. The class default now ASKS, so
-        # inheriting it here would put the question back to a user who just answered it —
-        # worse than the malformed-config case below, because here they were asked.
-        return AutonomyConfig(level="gated", autopilot_persistent=False)
-    print("  Levels:")
-    print("    ask        — decide per session (default). The picker offers the three below")
-    print("                 at the first stage of each session, so the choice is made when")
-    print("                 you can see the work rather than once, months in advance.")
-    print("    auto_safe  — advance the two-way doors; stop at the plan architecture")
-    print("                 interview, a CHANGES_REQUESTED review, and the wrapup land.")
-    print("    auto_full  — also answer the plan interview with the recommended option, and")
-    print("                 an APPROVED review's human_review_needed flag. Still stops at a")
-    print("                 failed grade and at the land.")
-    print("    gated      — never auto-advance.")
-    level_raw = _input_or_empty("  Level [ask/auto_safe/auto_full/gated] (ask): ").strip().lower()
-    # An unrecognised answer takes the DEFAULT rather than erroring: this is onboarding, and a
-    # typo must not arm something wider than the user asked for. `full` is the retired spelling
-    # and is demoted by the alias table — mapping through it instead of spelling the levels out
-    # also keeps this site clear of the enumeration guard.
-    level: AutonomyLevel = LEGACY_LEVEL_ALIASES.get(level_raw, AutonomyConfig().level)
-    if level_raw in OPERATIONAL_LEVELS or level_raw == ASK_LEVEL:
-        level = level_raw
-    persist_raw = (
-        _input_or_empty("  Persist across sessions (re-arm each session)? [y/N]: ").strip().lower()
-    )
-    persistent = persist_raw in {"y", "yes"}
-    return AutonomyConfig(
-        level=level,
-        step_cap=_ask_cap("step cap (chained stages)"),
-        time_cap_min=_ask_cap("time cap (minutes)"),
-        autopilot_persistent=persistent,
-    )
 
 
 # ──────────────────────────────────────────────────────────────────────────────

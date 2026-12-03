@@ -1,6 +1,6 @@
 """Sensitivity registry: which rendered `/hm:` steps shrink as models/hosts improve, which do not.
 
-Every `Step | Phase | Check` heading rendered by the seven stage commands over ``ARMS`` (one per
+Every `Step | Phase | Check` heading rendered by the three stage commands over ``ARMS`` (one per
 preset, each at its default strictness) maps to one ``StepEntry`` carrying a class, an evidence
 grade, a source, and — for TUNE — the trigger and command that re-measure it. Nothing at
 runtime reads this module: it is
@@ -50,7 +50,7 @@ SourceKind = Literal["yaml", "python"]
 
 CLASSES: tuple[str, ...] = get_args(Class)
 GRADES: tuple[str, ...] = get_args(Grade)
-STAGES: tuple[str, ...] = ("research", "spec", "execute", "wrapup")
+STAGES: tuple[str, ...] = ("spec", "execute", "wrapup")
 
 #: The render matrix the coverage gate is a union over (ADR-007). Targets are deliberately
 #: absent: commands render to one file family regardless of target. One arm per preset, each at
@@ -63,11 +63,9 @@ ORDINAL_RE = re.compile(r"^(?:Step|Phase|Check)\s+[A-Z0-9][A-Za-z0-9.]*")
 
 _LEDGER_SIDE = "Side-preset only"
 _BENCH = "harness-bench: bench run --exp review_convergence --model <name>"
-#: Stage-agent gate episodes (plan-validator / test-reviewer / confirmation-pass rounds:
-#: released vs bound, verdict sequences). NOT `report`, which measures second-opinion loss.
-_LEDGER = (
-    "harness-maker: hm verifier_discrimination agents --observability-dir .claude/observability"
-)
+#: Stage-agent gate episodes. Their reader (`verifier_discrimination agents`) left with
+#: SPEC-hm-diet, so these re-measure through the bench instead.
+_LEDGER = _BENCH
 #: The run that produced the spec-validator A/B rows (SPEC-hm-cost-p4 AC-008, SPEC-hm-cost-p5).
 _BENCH_VALIDATOR_AB = (
     "harness-maker: INTEGRATION=1 uv run python scripts/bench_light_lane.py run "
@@ -115,12 +113,6 @@ _R_INTENT = "RESEARCH-cell-dev-future-and-intent-layer-fit: state + human lock-i
 _R_PLAN = "RESEARCH-source-plan-steps Table 2"
 
 REGISTRY: tuple[StepEntry, ...] = (
-    # ── research ───────────────────────────────────────────────────────────
-    _u("research", "Phase 0", "INV", "spec Step 2 (human interview)", note="--deep only"),
-    _e("research", "Phase 1", "INV", "**", f"{_R}; cheapest stage ($44, economics)"),
-    _e("research", "Phase 2", "INV", "**", _R),
-    _e("research", "Phase 3", "INV", "**", f"{_R}; state that outlives the window"),
-    _u("research", "Phase 4", "INV", "research Phase 3", note="write-back validation prompt"),
     # ── spec ───────────────────────────────────────────────────────────────
     _u(
         "spec",

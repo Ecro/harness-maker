@@ -84,7 +84,7 @@ def test_ac_001_export_golden_write_puts_rows_in_the_test_file(tmp_path: Path) -
     assert r.returncode == 0, r.stderr
     assert target.read_bytes() == before
 
-    ac = check.run(check.Options(slug="demo", root=root, offline=True))["sections"]["ac"]
+    ac = check.run(check.Options(slug="demo", root=root))["sections"]["ac"]
     assert ac.get("golden") == "inline", ac
     assert ac.get("golden_drift", {}).get("acs", []) == [], ac
 

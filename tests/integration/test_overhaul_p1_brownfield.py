@@ -25,8 +25,8 @@ from harness_maker.interview import answers_from_harness_yaml
 from tests._overhaul_p1_ref import HEAD_SRC, init_project, ref_root, run_make
 from tests.integration import test_overhaul_p1_eval3_replay as eval3
 
-STAGES = ("research", "spec", "execute", "wrapup")
-COMMANDS = {*STAGES, "health", "help", "make", "metrics", "uninstall"}
+STAGES = ("spec", "execute", "wrapup")
+COMMANDS = {*STAGES, "make", "uninstall"}
 BASE_AGENTS = {"code-reviewer", "judgment-reviewer", "spec-validator"}
 LENSES = (
     "security-reviewer",
@@ -35,14 +35,7 @@ LENSES = (
     "performance-reviewer",
     "ux-reviewer",
 )
-KEPT_SKILLS = {
-    "agent-quality-rubric",
-    "ai-readiness-rubric",
-    "context-linter",
-    "intent-layer",
-    "maker",
-    "project-knowledge",
-}
+KEPT_SKILLS = {"maker", "project-knowledge"}
 RETIRED_HOOKS = (
     "harness_maker.telemetry",
     "harness_maker.hooks.post_write_reminder",
@@ -180,7 +173,7 @@ def _expected_violations(root: Path, codex: bool) -> list[str]:
             (
                 "codex skills",
                 dirs(root / ".agents" / "skills"),
-                {f"hm-{s}" for s in (*STAGES, "help")} | KEPT_SKILLS,
+                {f"hm-{s}" for s in STAGES} | KEPT_SKILLS,
             ),
             ("codex agents", names(root / ".codex" / "agents", ".toml"), BASE_AGENTS),
         ]
@@ -444,7 +437,7 @@ _KEY_ROWS: list[_Row] = [
             "delegation.stages": [],
             "reviewers.installed": ["code-reviewer"],
             "reviewers.enabled": ["code-reviewer"],
-            "skills.enabled": ["context-linter"],
+            "skills.enabled": ["project-knowledge"],
             "agent_models": {},
             "instrumentation.stage_agent_ledger": False,
             "autonomy.autopilot_persistent": False,

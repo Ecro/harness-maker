@@ -37,7 +37,7 @@ from .conftest import pin_install_ref
 from .test_command_size_budget import headings
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-STAGES = ("research", "spec", "execute", "wrapup")
+STAGES = ("spec", "execute", "wrapup")
 
 
 def _answers(preset: Preset) -> InterviewAnswers:
@@ -182,9 +182,9 @@ def test_extractor_matches_headings_helper(
 
 def test_unclassified_heading_fails(ordinals_by_stage: dict[str, set[str]]) -> None:
     injected = {s: set(v) for s, v in ordinals_by_stage.items()}
-    injected["research"] |= set(ss.ordinals_from_headings({"### Step 9 — Foo"}))
+    injected["spec"] |= set(ss.ordinals_from_headings({"### Step 99 — Foo"}))
     failures = ss.coverage_failures(injected, ss.REGISTRY)
-    assert failures == [("research", "Step 9")]
+    assert failures == [("spec", "Step 99")]
 
 
 # ── S3 / AC-003 ──────────────────────────────────────────────────────────────

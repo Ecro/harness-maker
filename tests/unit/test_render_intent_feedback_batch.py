@@ -232,8 +232,7 @@ def _trial_duty_files(preset: Preset) -> list[Path]:
     root = _root(preset)
     files = [*sorted((root / ".claude/commands/hm").glob("*.md"))]
     files += sorted((root / ".agents/skills").glob("hm-*/SKILL.md"))
-    for base in (root / ".claude/skills/intent-layer", root / ".agents/skills/intent-layer"):
-        files += [base / "SKILL.md", *sorted((base / "references").glob("*"))]
+    # The intent-layer skill was scanned here too until SPEC-hm-diet retired it.
     return files
 
 
@@ -251,7 +250,7 @@ def has_trial_duty(text: str) -> bool:
 @pytest.mark.parametrize("preset", [Preset.PRODUCTION, Preset.SIDE], ids=lambda p: p.value)
 def test_no_trial_duty_in_rendered_prose(preset: Preset) -> None:
     files = _trial_duty_files(preset)
-    assert any(f.name == "SKILL.md" and "intent-layer" in f.parts for f in files)
+    assert any(f.name == "wrapup.md" for f in files), files
     offenders = [str(f) for f in files if has_trial_duty(f.read_text(encoding="utf-8"))]
     assert not offenders, offenders
 

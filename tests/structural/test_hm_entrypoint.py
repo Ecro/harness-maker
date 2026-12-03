@@ -37,7 +37,9 @@ def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
 # ── the equivalence the rewrite rests on ───────────────────────────────────────
 
 
-@pytest.mark.parametrize("module", ["worktree", "iter_receipts", "spec_machine"])
+@pytest.mark.parametrize(
+    "module", ["worktree", "review_effect", "spec_machine"]
+)  # iter_receipts: SPEC-hm-diet
 def test_hm_and_python_dash_m_agree_on_exit_code_and_stderr(module: str) -> None:
     """Same code path (`runpy.run_module(run_name="__main__")`), so a divergence here
     would mean the dispatcher grew behaviour of its own — the thing it must not do."""

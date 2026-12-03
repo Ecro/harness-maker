@@ -1,0 +1,367 @@
+schema_version: 3
+spec_slug: hm-diet
+parent_spec: null
+verification_tier: 1
+mutation_threshold: null
+mutation_threshold_rationale: ''
+last_mutation_run: null
+paths_to_mutate: []
+mutation_runner: null
+spec_quality_score: null
+spec_quality_score_at: null
+ac:
+- id: AC-001
+  title: A fresh render is the 0.67 path set minus the retired paths
+  type: mechanical
+  test_ids:
+  - tests/render/test_hm_diet.py::test_a_fresh_render_is_the_067_set_minus_the_retired_paths
+  executable_predicate: all(rendered_paths(a) == set(PATHS_067[a]) - RETIRED_PATHS
+    for a in ARMS)
+  golden_table: []
+  rubric_id: null
+  note: ''
+  pending_test: false
+  oracle_source: differential
+  oracle_evidence: The 0.67 path sets were produced by running the unchanged e223e310
+    source through `make` and saved to tests/fixtures/hm_diet/render_paths_067.json
+    before any source changed; the retired paths are listed in the SPEC.
+  oracle_independence_waiver: null
+  input_domain: null
+  transformation: null
+  expected_relation: null
+  preconditions: []
+  observable_output: null
+  generator_hint: null
+  judgment_verdict: null
+  judged_at: null
+  judgment_evidence: null
+  judgment_subject_paths: []
+  judgment_subject_hash: null
+- id: AC-002
+  title: No rendered file names the retired surface
+  type: mechanical
+  test_ids:
+  - tests/render/test_hm_diet.py::test_no_rendered_file_names_the_retired_surface
+  executable_predicate: all(not any(s in text for s in FORBIDDEN) for text in rendered_texts())
+    and all(any(k in t for t in rendered_texts()) for k in KEPT)
+  golden_table: []
+  rubric_id: null
+  note: ''
+  pending_test: false
+  oracle_source: golden
+  oracle_evidence: The forbidden and kept strings are typed in the SPEC from the DRI's
+    card choices, not derived from the new templates.
+  oracle_independence_waiver: null
+  input_domain: null
+  transformation: null
+  expected_relation: null
+  preconditions: []
+  observable_output: null
+  generator_hint: null
+  judgment_verdict: null
+  judged_at: null
+  judgment_evidence: null
+  judgment_subject_paths: []
+  judgment_subject_hash: null
+- id: AC-003
+  title: The rendered harness runs exactly three hooks
+  type: mechanical
+  test_ids:
+  - tests/render/test_hm_diet.py::test_the_rendered_harness_runs_three_hooks
+  executable_predicate: all(settings_hooks(a) == KEPT_HOOKS for a in ARMS)
+  golden_table: []
+  rubric_id: null
+  note: ''
+  pending_test: false
+  oracle_source: golden
+  oracle_evidence: The three kept hooks are named in the SPEC from the card choices
+    (G6, G8) and the resume dependency on Stop's span-end; the render is the product
+    under test.
+  oracle_independence_waiver: null
+  input_domain: null
+  transformation: null
+  expected_relation: null
+  preconditions: []
+  observable_output: null
+  generator_hint: null
+  judgment_verdict: null
+  judged_at: null
+  judgment_evidence: null
+  judgment_subject_paths: []
+  judgment_subject_hash: null
+- id: AC-004
+  title: Upgrading a pristine 0.67 render retires its files and hook entries
+  type: mechanical
+  test_ids:
+  - tests/render/test_hm_diet.py::test_upgrading_a_067_render_retires_its_files_and_hooks
+  executable_predicate: upgrade_result().deleted == PRISTINE_RETIRED and upgrade_result().user_hook_kept
+    and upgrade_result().edited_kept
+  golden_table: []
+  rubric_id: null
+  note: ''
+  pending_test: false
+  oracle_source: golden
+  oracle_evidence: The expected kept/deleted split follows the user-state preservation
+    contract written before this change (pristine deleted, edited kept, user hooks
+    kept).
+  oracle_independence_waiver: null
+  input_domain: null
+  transformation: null
+  expected_relation: null
+  preconditions: []
+  observable_output: null
+  generator_hint: null
+  judgment_verdict: null
+  judged_at: null
+  judgment_evidence: null
+  judgment_subject_paths: []
+  judgment_subject_hash: null
+- id: AC-005
+  title: Retired hook entry points are silent exit-0 stubs
+  type: mechanical
+  test_ids:
+  - tests/render/test_hm_diet.py::test_retired_hook_entry_points_are_silent
+  executable_predicate: all(run_stub(cmd).returncode == 0 and run_stub(cmd).stdout
+    == '' for cmd in STUBS)
+  golden_table: []
+  rubric_id: null
+  note: ''
+  pending_test: false
+  oracle_source: golden
+  oracle_evidence: Exit 0 with no output is the established stub contract from SPEC-hm-overhaul-p1
+    and SPEC-opus55-stale-cuts, not read from the new code.
+  oracle_independence_waiver: null
+  input_domain: null
+  transformation: null
+  expected_relation: null
+  preconditions: []
+  observable_output: null
+  generator_hint: null
+  judgment_verdict: null
+  judged_at: null
+  judgment_evidence: null
+  judgment_subject_paths: []
+  judgment_subject_hash: null
+- id: AC-006
+  title: Removed modules are gone from the dispatcher and the package
+  type: mechanical
+  test_ids:
+  - tests/unit/test_hm_diet_cli.py::test_a_removed_module_is_gone
+  executable_predicate: all(find_spec('harness_maker.' + m) is None and hm_rc(m) !=
+    0 for m in REMOVED_MODULES)
+  golden_table: []
+  rubric_id: null
+  note: ''
+  pending_test: false
+  oracle_source: golden
+  oracle_evidence: The module list is IRR-001's, typed from the card choices.
+  oracle_independence_waiver: null
+  input_domain: null
+  transformation: null
+  expected_relation: null
+  preconditions: []
+  observable_output: null
+  generator_hint: null
+  judgment_verdict: null
+  judged_at: null
+  judgment_evidence: null
+  judgment_subject_paths: []
+  judgment_subject_hash: null
+- id: AC-007
+  title: Removed make options and CLI subcommands are rejected
+  type: mechanical
+  test_ids:
+  - tests/unit/test_hm_diet_cli.py::test_a_removed_make_option_is_rejected
+  - tests/unit/test_hm_diet_cli.py::test_a_removed_subcommand_is_rejected
+  - tests/unit/test_hm_diet_cli.py::test_check_has_no_mutation_option
+  executable_predicate: all(make_rc(opt) == 2 for opt in REMOVED_OPTIONS) and all(cli_rc(s)
+    == 2 for s in REMOVED_SUBCOMMANDS)
+  golden_table: []
+  rubric_id: null
+  note: ''
+  pending_test: false
+  oracle_source: golden
+  oracle_evidence: Exit 2 is Typer's documented usage-error code; the option list
+    is IRR-001's.
+  oracle_independence_waiver: null
+  input_domain: null
+  transformation: null
+  expected_relation: null
+  preconditions: []
+  observable_output: null
+  generator_hint: null
+  judgment_verdict: null
+  judged_at: null
+  judgment_evidence: null
+  judgment_subject_paths: []
+  judgment_subject_hash: null
+- id: AC-008
+  title: An old harness.yaml loads and its retired keys warn once, inert
+  type: mechanical
+  test_ids:
+  - tests/render/test_hm_diet.py::test_old_retired_keys_warn_once_each
+  - tests/render/test_hm_diet.py::test_a_default_render_has_no_inert_key
+  executable_predicate: len(inert_key_warnings(OLD_YAML)) == len(INERT_KEYS) and all(inert_key_warnings(rendered_yaml(p))
+    == [] for p in ('Side', 'Production'))
+  golden_table: []
+  rubric_id: null
+  note: ''
+  pending_test: false
+  oracle_source: golden
+  oracle_evidence: One warning per inert key is the 0.64.0 inert_keys contract (IRR-006
+    of SPEC-hm-overhaul-p1); the key list is IRR-002's.
+  oracle_independence_waiver: null
+  input_domain: null
+  transformation: null
+  expected_relation: null
+  preconditions: []
+  observable_output: null
+  generator_hint: null
+  judgment_verdict: null
+  judged_at: null
+  judgment_evidence: null
+  judgment_subject_paths: []
+  judgment_subject_hash: null
+- id: AC-009
+  title: hm check reports no security, CVE or mutation section
+  type: mechanical
+  test_ids:
+  - tests/unit/test_overhaul_p1_hm_check.py::test_check_reports_only_its_kept_sections
+  executable_predicate: all(ALWAYS <= set(check_sections(h)) <= ALLOWED for h in (False,
+    True))
+  golden_table: []
+  rubric_id: null
+  note: ''
+  pending_test: false
+  oracle_source: golden
+  oracle_evidence: The allowed section names are typed in the SPEC from the card choice
+    (G5).
+  oracle_independence_waiver: null
+  input_domain: null
+  transformation: null
+  expected_relation: null
+  preconditions: []
+  observable_output: null
+  generator_hint: null
+  judgment_verdict: null
+  judged_at: null
+  judgment_evidence: null
+  judgment_subject_paths: []
+  judgment_subject_hash: null
+- id: AC-010
+  title: Maker routes without research or goals
+  type: mechanical
+  test_ids:
+  - tests/render/test_hm_diet.py::test_maker_routes_without_research_or_goals
+  executable_predicate: all('research' not in maker(t) and 'intent-layer' not in maker(t)
+    and 'Otherwise unclear → spec' in maker(t) and 'project-knowledge/SKILL.md' in
+    maker(t) and len(maker(t)) <= 4689 for t in TARGETS)
+  golden_table: []
+  rubric_id: null
+  note: ''
+  pending_test: false
+  oracle_source: golden
+  oracle_evidence: The routes and the 4,689-char cap come from the card choices and
+    CLAUDE.md's existing cap.
+  oracle_independence_waiver: null
+  input_domain: null
+  transformation: null
+  expected_relation: null
+  preconditions: []
+  observable_output: null
+  generator_hint: null
+  judgment_verdict: null
+  judged_at: null
+  judgment_evidence: null
+  judgment_subject_paths: []
+  judgment_subject_hash: null
+- id: AC-011
+  title: The digest has no autopilot or intents key
+  type: mechanical
+  test_ids:
+  - tests/unit/test_world_model_digest.py::test_next_stage_starts_at_spec
+  - tests/unit/test_world_model_digest.py::test_digest_has_no_autopilot_or_intents_key
+  executable_predicate: not {'autopilot', 'intents'} & set(digest().keys()) and next_stage_cases()
+    == EXPECTED_NEXT
+  golden_table: []
+  rubric_id: null
+  note: ''
+  pending_test: false
+  oracle_source: golden
+  oracle_evidence: The removed keys are IRR-002's, typed from the card choices.
+  oracle_independence_waiver: null
+  input_domain: null
+  transformation: null
+  expected_relation: null
+  preconditions: []
+  observable_output: null
+  generator_hint: null
+  judgment_verdict: null
+  judged_at: null
+  judgment_evidence: null
+  judgment_subject_paths: []
+  judgment_subject_hash: null
+- id: AC-012
+  title: make --update keeps retired values in harness.yaml
+  type: mechanical
+  test_ids:
+  - tests/render/test_hm_diet.py::test_make_update_keeps_retired_values
+  executable_predicate: update_rc() == 0 and reparsed_retired_values() == SEEDED_VALUES
+  golden_table: []
+  rubric_id: null
+  note: ''
+  pending_test: false
+  oracle_source: golden
+  oracle_evidence: The seeded values are typed in the SPEC; keeping a user's yaml
+    value across a re-render is the 0.64.0 inert_keys contract.
+  oracle_independence_waiver: null
+  input_domain: null
+  transformation: null
+  expected_relation: null
+  preconditions: []
+  observable_output: null
+  generator_hint: null
+  judgment_verdict: null
+  judged_at: null
+  judgment_evidence: null
+  judgment_subject_paths: []
+  judgment_subject_hash: null
+irreversible_decisions:
+- id: IRR-001
+  decision: Remove the retired commands, hm modules, CLI subcommands and make options
+    listed in the SPEC's IRR-001 row, and hm check --mutation.
+  category: public API/CLI contract
+  rationale: Scripts or habits that call them break on upgrade; each removal was chosen
+    by the DRI on a card.
+  source: spec
+- id: IRR-002
+  decision: hm world_model digest drops its autopilot and intents keys; harness.yaml
+    keeps but no longer acts on second_opinion, second_brain, ref_folders, sibling_repos,
+    loop, interview.deep_gate (autonomy.level stays live).
+  category: schema/file format/storage layout
+  rationale: The digest is read only by Maker, changed in the same commit; the yaml
+    keys stay parseable so old files load.
+  source: spec
+approval:
+  kind: human
+  content_hash: c3b21c752844d4a3edbd5e5cd49670da8128f0417f7f6d20e1fb84ccc878cb44
+  approved_by: Claude
+  approved_at: '2026-12-02T23:18:41Z'
+  field_hashes:
+    schema_version: 4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce
+    spec_slug: 60b86d751a6a63ac4c49f6d7927bd75a3fcca3cca6d9d949f4dd3f2f67cf0a3c
+    verification_tier: 6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b
+    irreversible_decisions: 3550a91de00ad29892451380a7f5da67e0c7398b718dc2cdce31a4b2834b535d
+    AC-001: a4872ba34e98d2b7518d8a5741da14bc06ee03fc35ca055f04e553c68f8e479b
+    AC-002: 66d03d7ed74fabbfed969071b121c4bca8f7d4c0dadd9136bee084d348376512
+    AC-003: 3643f0441f595f6baf04467af43cc1c9c2501e04da92b65466dc266bacfc46d0
+    AC-004: 934f2f9f39095c9cf0a9dc5ac347c7a237dda57f68cf7da57393af30c3e154c7
+    AC-005: 575e10aed03d557817cd1d58b04747985d3ea6b6901582f0a4062ecc866f5510
+    AC-006: a4d7399e01c32da6d95dfd855f1ea1b49d614eb3a55f31334e80e77b2a0fd4fd
+    AC-007: 0c84b3ad4b5b905af7a095389b8b344b97d9b417bec4c624f2030e0141e3bb73
+    AC-008: fd3fcb66bb4eea166be2a1a42518fffae11105c3aa27757a561aff190e31c9a5
+    AC-009: 568a48a9084fcc652a804b169cf5cd0defd6e50ad7602141d406105e5acff862
+    AC-010: f2f0e87447fef1731f9dabd57231d97f7dc052308812229d87eb99553fd7679c
+    AC-011: 9a483ec2f060b68cba1987247dff493fe8feffbf99280abeb985d35aef63dcf6
+    AC-012: c7a523fb51a0cbc5c89401aa824c3cd01bfdb45b1c5d781867076df9c8cfca52
+    ac_order: 5d5b29b5dde25247a09577085a3501bfcfe37764c50920023e8933350c90e2aa

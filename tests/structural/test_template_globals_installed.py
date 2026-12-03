@@ -43,8 +43,8 @@ def _modules_constructing_an_environment() -> list[Path]:
 def test_the_discovery_is_not_vacuous() -> None:
     """A broken scan would silently pass every arm below."""
     modules = _modules_constructing_an_environment()
-    # Two since SPEC-dead-modules deleted foreign_config, the third site.
-    assert len(modules) >= 2, f"expected several Environment call sites, found {modules}"
+    # Two after SPEC-dead-modules deleted foreign_config; one (render.py) since SPEC-hm-diet.
+    assert any(p.name == "render.py" for p in modules), f"render.py not found in {modules}"
 
 
 @pytest.mark.parametrize("path", _modules_constructing_an_environment(), ids=lambda p: p.stem)
