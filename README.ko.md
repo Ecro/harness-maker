@@ -11,6 +11,11 @@
 
 [English](https://github.com/Ecro/harness-maker/blob/main/README.md) · **한국어**
 
+> [!IMPORTANT]
+> **harness-maker 는 은퇴했습니다 (2026-12-06). 대신 [lean-harness](https://github.com/Ecro/lean-harness) 를 쓰세요.**
+> 같은 과제·모델·채점에서 lean-harness 는 세션 간 함정 72개 중 70개를 통과하고 샌 회귀가 0건이었습니다. harness-maker 0.68.0 은 62개 통과, 회귀 3건, 비용 1.6~1.9배였습니다 ([harness-eval](https://github.com/Ecro/harness-eval), 5개 비교군 x 3회).
+> 0.68.0 은 계속 설치할 수 있지만 유지보수하지 않습니다. 제거는 `/hm:uninstall`.
+
 > **프로젝트마다 다른 하네스 — 당신 프로젝트로부터 빚어지고, 절대 generic 하지 않습니다.**
 >
 > *Automate the work. Elevate the engineer.*
