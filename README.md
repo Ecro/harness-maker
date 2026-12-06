@@ -11,6 +11,11 @@
 
 **English** · [한국어](https://github.com/Ecro/harness-maker/blob/main/README.ko.md)
 
+> [!IMPORTANT]
+> **harness-maker is retired (2026-12-06). Use [lean-harness](https://github.com/Ecro/lean-harness) instead.**
+> On the same tasks, model and grading, lean-harness passed 70 of 72 cross-session traps with no escaped regressions; harness-maker 0.68.0 passed 62 of 72, let 3 regressions through, and cost 1.6 to 1.9 times as much ([harness-eval](https://github.com/Ecro/harness-eval), 5 arms x 3 runs).
+> 0.68.0 stays installable and is not maintained. Remove it with `/hm:uninstall`.
+
 > **A different harness for every project — built from yours, never generic.**
 >
 > *Automate the work. Elevate the engineer.*
